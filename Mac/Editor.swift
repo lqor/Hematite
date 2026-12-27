@@ -11,17 +11,22 @@ extension NSColor {
 }
 
 final class Editor: NSTextView {
+    private let history = UndoManager()
+    override var undoManager: UndoManager? { history }
     weak var owner: Studio?
     var choices = [Choice]()
     var choiceIndex = 0
     let overlay = Panel()
     var tokens = [Token]()
+    var blocks = [NSRange]()
+    var tasks = [(Int, Token)]()
     var lineStarts = [0]
     var live = true
     var lineNumbers = true
     var styling = false
     var active = NSRange(location: NSNotFound, length: 0)
     var fresh = false
+    var projectingLine = false
     var lastSource = [UInt16]()
     let thumbnails = NSCache<NSString, NSImage>()
     struct Picture {
@@ -35,8 +40,8 @@ final class Editor: NSTextView {
     var mono: NSFont { .monospacedSystemFont(ofSize: baseSize - 2, weight: .regular) }
     var baseStyle: NSParagraphStyle {
         let p = NSMutableParagraphStyle()
-        p.lineSpacing = 4
-        p.paragraphSpacing = 5
+        p.lineSpacing = 5
+        p.paragraphSpacing = 1
         p.defaultTabInterval = 30
         p.tabStops = []
         return p
@@ -46,6 +51,7 @@ final class Editor: NSTextView {
     }
 
     func setup() {
+        backgroundColor = .canvas
         isRichText = true
         importsGraphics = false
         allowsUndo = true
@@ -88,12 +94,15 @@ final class Editor: NSTextView {
     func rescan() {
         if hasMarkedText() { return }
         fresh = false
+        projectingLine = false
         do {
-            tokens = try Core.parse(string)
-            lineStarts = [0]
-            for (i, c) in string.utf16.enumerated() where c == 10 { lineStarts.append(i + 1) }
-            fresh = true
             let units = Array(string.utf16)
+            tokens = try Core.parse(units: units)
+            rebuildDecorations()
+            lineStarts.removeAll(keepingCapacity: true)
+            lineStarts.append(0)
+            for (i, c) in units.enumerated() where c == 10 { lineStarts.append(i + 1) }
+            fresh = true
             var dirty = [UInt64](repeating: 0, count: 2)
             let cursor = selectedRange()
             let prior = lastSource
@@ -149,7 +158,9 @@ final class Editor: NSTextView {
             with: NSRange(
                 location: NSMaxRange(token.inner), length: NSMaxRange(token.range) - NSMaxRange(token.inner)))
         let requested = Int(suffix.dropFirst().prefix(while: { $0.isNumber })) ?? 680
-        let w = min(CGFloat(max(40, requested)), max(120, bounds.width - 128), image.size.width)
+        let w = min(
+            CGFloat(max(40, requested)), max(120, bounds.width - 2 * textContainerInset.width - 12),
+            image.size.width)
         let scale = min(w / image.size.width, 500 / image.size.height)
         return Picture(
             index: token.range.location, image: image,
@@ -173,12 +184,13 @@ final class Editor: NSTextView {
         for r in ranges where r.location != NSNotFound && NSMaxRange(r) <= ns.length {
             storage.setAttributes(plain, range: r)
         }
-        let codeBG = NSColor.labelColor.withAlphaComponent(0.055)
+        let codeBG = NSColor.labelColor.withAlphaComponent(0.065)
         let hidden: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 0.1), .foregroundColor: NSColor.clear,
         ]
         let codeFont = mono
         let secondary = NSColor.secondaryLabelColor
+        var bullet: NSRange?
         for t in tokens {
             let r = t.range
             if !all && !ranges.contains(where: { NSIntersectionRange($0, r).length > 0 }) { continue }
@@ -202,20 +214,46 @@ final class Editor: NSTextView {
                         ofSize: live ? baseSize + [14, 9, 6, 3, 2, 1][min(5, max(0, depth - 1))] : baseSize,
                         weight: .semibold))
                 let p = baseStyle.mutableCopy() as! NSMutableParagraphStyle
-                p.paragraphSpacingBefore = 10
-                p.paragraphSpacing = 8
+                p.paragraphSpacingBefore = depth == 1 ? 2 : 6
+                p.paragraphSpacing = 4
                 attr(.paragraphStyle, p)
                 delimiters()
             case .quote: attr(.foregroundColor, secondary)
-            case .bullet: attr(.foregroundColor, NSColor.iron)
+            case .bullet:
+                bullet = r
+                attr(.foregroundColor, NSColor.secondaryLabelColor)
             case .task:
-                attr(.foregroundColor, ns.substring(with: t.inner) == " " ? NSColor.iron : NSColor.systemGreen)
-                attr(.font, NSFont.monospacedSystemFont(ofSize: baseSize - 1, weight: .medium))
+                if conceal {
+                    let a = bullet.flatMap { NSMaxRange($0) == r.location ? $0.location : nil } ?? r.location
+                    let prefix = NSRange(location: a, length: NSMaxRange(r) - a)
+                    storage.addAttributes(
+                        [
+                            .foregroundColor: NSColor.clear,
+                            .font: NSFont.monospacedSystemFont(ofSize: baseSize * 0.43, weight: .regular),
+                        ], range: prefix)
+                    if ns.character(at: t.inner.location) != 32 {
+                        let end = NSMaxRange(ns.lineRange(for: r))
+                        let rest = NSRange(location: NSMaxRange(r), length: end - NSMaxRange(r))
+                        storage.addAttribute(.foregroundColor, value: secondary, range: rest)
+                        storage.addAttribute(.strikethroughStyle, value: 1, range: rest)
+                    }
+                } else {
+                    attr(.foregroundColor, NSColor.iron)
+                    attr(.font, codeFont)
+                }
             case .fence, .code, .table, .metadata:
                 attr(.font, codeFont)
-                attr(.backgroundColor, codeBG)
+                if t.kind == .table || t.kind == .metadata { attr(.backgroundColor, codeBG) }
                 if t.kind == .fence || t.kind == .metadata { attr(.foregroundColor, secondary) }
+                if t.kind == .fence && conceal {
+                    attr(.font, NSFont.monospacedSystemFont(ofSize: 11, weight: .medium))
+                    hide(r.location, t.inner.location)
+                }
                 let p = NSMutableParagraphStyle()
+                if live && (t.kind == .fence || t.kind == .code) {
+                    p.firstLineHeadIndent = 14
+                    p.headIndent = 14
+                }
                 p.lineSpacing = 3
                 p.paragraphSpacing = 1
                 attr(.paragraphStyle, p)
@@ -264,9 +302,25 @@ final class Editor: NSTextView {
                         attr(.foregroundColor, NSColor.systemOrange)
                     }
                 }
-            case .tag: attr(.foregroundColor, NSColor.systemTeal)
-            case .keyword: attr(.foregroundColor, NSColor.systemPurple)
-            case .literal: attr(.foregroundColor, NSColor.systemGreen)
+            case .tag:
+                attr(.foregroundColor, NSColor.iron)
+                attr(.backgroundColor, NSColor.mineral.withAlphaComponent(0.09))
+            case .keyword:
+                attr(
+                    .foregroundColor,
+                    NSColor(name: nil) {
+                        $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                            ? .init(red: 0.80, green: 0.65, blue: 0.99, alpha: 1)
+                            : .init(red: 0.45, green: 0.22, blue: 0.68, alpha: 1)
+                    })
+            case .literal:
+                attr(
+                    .foregroundColor,
+                    NSColor(name: nil) {
+                        $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                            ? .init(red: 0.63, green: 0.79, blue: 0.56, alpha: 1)
+                            : .init(red: 0.15, green: 0.44, blue: 0.28, alpha: 1)
+                    })
             case .comment: attr(.foregroundColor, secondary)
             }
         }
@@ -279,17 +333,21 @@ final class Editor: NSTextView {
         NSGraphicsContext.saveGraphicsState()
         super.draw(dirtyRect)
         NSGraphicsContext.restoreGraphicsState()
-        guard fresh, let lm = layoutManager, let tc = textContainer, lm.numberOfGlyphs > 0 else { return }
+        guard fresh || projectingLine, let lm = layoutManager, let tc = textContainer, lm.numberOfGlyphs > 0 else {
+            return
+        }
         let origin = textContainerOrigin
         let rect = dirtyRect.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: 0, dy: -520)
         let glyphs = lm.glyphRange(forBoundingRect: rect, in: tc)
         let chars = lm.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        drawTasks(chars)
         if lineNumbers {
             let style: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular),
-                .foregroundColor: NSColor.secondaryLabelColor,
+                .foregroundColor: NSColor.surface(0.57, 0.46),
             ]
-            for (i, start) in lineStarts.enumerated() {
+            for (i, original) in lineStarts.enumerated() {
+                let start = displayIndex(original)
                 if start < chars.location { continue }
                 if start >= NSMaxRange(chars) { break }
                 let glyph = lm.glyphIndexForCharacter(at: start)
@@ -297,12 +355,14 @@ final class Editor: NSTextView {
                 let label = String(i + 1) as NSString
                 label.draw(
                     at: NSPoint(
-                        x: origin.x - 11 - label.size(withAttributes: style).width, y: origin.y + line.midY - 7),
+                        x: origin.x - 16 - label.size(withAttributes: style).width, y: origin.y + line.midY - 7),
                     withAttributes: style)
             }
         }
-        for pic in pictures.values where NSLocationInRange(pic.index, chars) {
-            let g = lm.glyphIndexForCharacter(at: pic.index)
+        for pic in pictures.values {
+            let index = displayIndex(pic.index)
+            guard NSLocationInRange(index, chars) else { continue }
+            let g = lm.glyphIndexForCharacter(at: index)
             let line = lm.lineFragmentUsedRect(forGlyphAt: g, effectiveRange: nil)
             let frame = NSRect(origin: NSPoint(x: origin.x + 5, y: origin.y + line.maxY + 5), size: pic.size)
             pic.image.draw(
@@ -312,7 +372,25 @@ final class Editor: NSTextView {
 
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
         let ok = super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
-        if ok && replacementString != nil { fresh = false }
+        if ok, let replacementString {
+            // While parsing is deferred, preserve line numbers and previews outside
+            // the active paragraph for ordinary single-line typing and deletion.
+            if let storage = textStorage, fresh || projectingLine, live || lineNumbers,
+                storage.length >= 32000, active.location != NSNotFound, active.length > 0,
+                affectedCharRange.location >= active.location,
+                NSMaxRange(affectedCharRange)
+                    <= min(storage.length, NSMaxRange(active) + storage.length - lastSource.count),
+                replacementString.rangeOfCharacter(from: .newlines) == nil,
+                (storage.string as NSString).rangeOfCharacter(
+                    from: .newlines, options: [], range: affectedCharRange
+                ).location == NSNotFound
+            {
+                projectingLine = true
+            } else {
+                projectingLine = false
+            }
+            fresh = false
+        }
         return ok
     }
     func replace(_ range: NSRange, _ replacement: String) {
@@ -417,17 +495,20 @@ final class Editor: NSTextView {
         dismissSuggestions()
         let point = convert(event.locationInWindow, from: nil)
         let index = characterIndexForInsertion(at: point)
+        if fresh && clickTask(at: point, index: index) { return }
         if fresh,
             let t = tokens.first(where: {
                 ($0.isLink || $0.kind == .task || $0.kind == .tag) && NSLocationInRange(index, $0.range)
             })
         {
-            if t.kind == .task && live {
+            if t.kind == .task && live && NSIntersectionRange(active, t.range).length > 0 {
                 replace(t.inner, (string as NSString).substring(with: t.inner) == " " ? "x" : " ")
                 return
             }
-            if event.modifierFlags.contains(.command) {
-                owner?.follow(t)
+            if event.modifierFlags.contains(.command)
+                || (live && NSIntersectionRange(active, t.range).length == 0 && t.kind == .wiki)
+            {
+                owner?.follow(t, newTab: event.modifierFlags.contains(.command))
                 return
             }
         }

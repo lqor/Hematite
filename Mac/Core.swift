@@ -21,7 +21,9 @@ struct Failure: LocalizedError {
 
 enum Core {
     static func parse(_ text: String) throws -> [Token] {
-        let s = Array(text.utf16)
+        try parse(units: Array(text.utf16))
+    }
+    static func parse(units s: [UInt16]) throws -> [Token] {
         var size = max(100, s.count / 2)
         while true {
             var out = [UInt32](repeating: 0, count: size)
@@ -143,6 +145,7 @@ final class Vault {
     let fm = FileManager.default
     var notes = [String: Note]()
     var files = [String]()
+    private var orderedNotes: [String]?
     var manifest = [UInt8]()
     var skipped = 0
     var errors = [String]()
@@ -252,8 +255,25 @@ final class Vault {
     }
 
     func reindex() {
+        orderedNotes = nil
         manifest = files.flatMap { Core.folded($0) + [0] }
         for note in notes.values { connect(note) }
+    }
+
+    /// Sorting paths in the localized file order only depends on the vault's file list.
+    func fileOrder() -> [String] {
+        if let orderedNotes { return orderedNotes }
+        let paths = notes.keys.sorted { a, b in
+            let x = a.split(separator: "/")
+            let y = b.split(separator: "/")
+            for i in 0..<min(x.count, y.count) {
+                if (i == x.count - 1) != (i == y.count - 1) { return i != x.count - 1 }
+                if x[i] != y[i] { return x[i].localizedStandardCompare(String(y[i])) == .orderedAscending }
+            }
+            return a < b
+        }
+        orderedNotes = paths
+        return paths
     }
 
     func connect(_ note: Note) {

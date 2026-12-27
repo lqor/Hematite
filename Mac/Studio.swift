@@ -31,24 +31,31 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     let search = NSSearchField()
     let list = NSTableView()
     let listScroll = NSScrollView()
-    let scroll = NSScrollView()
-    let editor = Editor(frame: NSRect(x: 0, y: 0, width: 750, height: 600))
+    var scroll = NSScrollView()
+    var editor = Editor(frame: NSRect(x: 0, y: 0, width: 750, height: 600))
     let graph = Graph()
-    let mode = NSSegmentedControl(
-        labels: ["Live", "Source", "Graph"], trackingMode: .selectOne, target: nil, action: nil)
-    let panes = NSSegmentedControl(
-        images: ["folder", "clock", "link", "list.bullet.indent", "number"].map {
-            NSImage(systemSymbolName: $0, accessibilityDescription: $0)!
-        }, trackingMode: .selectOne, target: nil, action: nil)
-    let welcome = Panel()
+    let picker = Switcher()
+    var paneIndex = 0, modeIndex = 0
+    let listHint = label("", 13)
+    let rail = Panel(), tabCanvas = Panel()
+    let tabsScroll = NSScrollView()
+    let divider = Divider()
+    var paneButtons = [Tool](), modeButtons = [Tool]()
+    var chooseVaultButton: Tool!, backButton: Tool!, nextButton: Tool!, foldButton: Tool!, newButton: Tool!
+    var sideWidth: CGFloat = 236
+    var backStack = [String](), forwardStack = [String]()
+    var cached = [String: (editor: Editor, scroll: NSScrollView, baseline: Data)]()
+    var positions = [String: CGFloat]()
+    var cacheOrder = [String]()
+    let welcome = StartPage(), blank = StartPage()
     var vault: Vault?
     var doc: Document?
     var current = ""
     var tabs = [String]()
+    var tabFaces = [TabFace]()
     var cursors = [String: NSRange]()
     var rows = [Row]()
     var collapsed = Set<String>()
-    var quick = false
     var resultIndex = 0
     var loading = false
     var dirty = false
@@ -67,25 +74,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         var offset: Int? = nil
         var detail: String? = nil
     }
-    @discardableResult
-    func button(_ parent: NSView, _ icon: String, _ tip: String, _ action: Selector, _ x: CGFloat, _ y: CGFloat)
-        -> NSButton
-    {
-        let b = NSButton(
-            image: NSImage(systemSymbolName: icon, accessibilityDescription: tip)!, target: self, action: action)
-        b.isBordered = false
-        b.bezelStyle = .toolbar
-        b.contentTintColor = .secondaryLabelColor
-        b.toolTip = tip
-        b.frame = NSRect(x: x, y: y, width: 30, height: 30)
-        parent.addSubview(b)
-        return b
-    }
     func applicationDidFinishLaunching(_ note: Notification) {
-        #if TEST_UI
-            demo = CommandLine.arguments.contains("--demo")
-        #endif
-        menu()
+        if !demo { menu() }
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1180, height: 770),
             styleMask: [.titled, .resizable, .closable, .miniaturizable], backing: .buffered, defer: false)
@@ -94,130 +84,76 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 840, height: 500)
         window.contentView = root
-        sidebar.fill = NSColor(name: nil) {
-            $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? NSColor(white: 0.105, alpha: 1) : NSColor(white: 0.965, alpha: 1)
-        }
-        header.fill = .textBackgroundColor
-        tabBar.fill = .textBackgroundColor
-        [sidebar, header, tabBar, scroll, graph, welcome, status, count].forEach(root.addSubview)
-        [vaultTitle, heading, sidebarCount, search, panes, listScroll].forEach(sidebar.addSubview)
-        button(sidebar, "square.and.pencil", "New note  ⌘N", #selector(newNote), 221, 10).contentTintColor = .iron
-        button(sidebar, "folder.badge.plus", "Choose vault  ⇧⌘O", #selector(choose), 8, 10)
-        button(sidebar, "calendar", "Daily note  ⇧⌘D", #selector(today), 188, 10)
-        vaultTitle.frame = NSRect(x: 44, y: 15, width: 143, height: 22)
-        search.frame = NSRect(x: 14, y: 52, width: 232, height: 29)
-        search.placeholderString = "Search vault   ⇧⌘F"
-        search.delegate = self
-        search.target = self
-        search.action = #selector(searchReturn)
-        search.sendsSearchStringImmediately = true
-        panes.frame = NSRect(x: 12, y: 92, width: 236, height: 28)
-        panes.segmentStyle = .texturedRounded
-        panes.selectedSegment = 0
-        panes.target = self
-        panes.action = #selector(changePane)
-        for (i, s) in ["Files", "Recent", "Backlinks & outgoing", "Outline", "Tags"].enumerated() {
-            panes.setToolTip(s, forSegment: i)
-            panes.setWidth(44, forSegment: i)
-        }
-        heading.textColor = .secondaryLabelColor
-        heading.frame = NSRect(x: 18, y: 137, width: 220, height: 17)
-        sidebarCount.textColor = .secondaryLabelColor
-        list.headerView = nil
-        list.backgroundColor = .clear
-        list.style = .plain
-        list.intercellSpacing = NSSize(width: 0, height: 2)
-        list.selectionHighlightStyle = .none
-        let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("notes"))
-        col.width = 242
-        list.addTableColumn(col)
-        list.delegate = self
-        list.dataSource = self
-        list.target = self
-        list.action = #selector(clickedRow)
-        listScroll.drawsBackground = false
-        listScroll.hasVerticalScroller = true
-        listScroll.documentView = list
-        header.addSubview(breadcrumb)
-        header.addSubview(mode)
-        button(header, "sidebar.left", "Toggle sidebar", #selector(toggleSidebar), 12, 9)
-        mode.selectedSegment = 0
-        mode.target = self
-        mode.action = #selector(changeMode)
-        mode.segmentStyle = .rounded
-        status.textColor = .secondaryLabelColor
-        count.textColor = .secondaryLabelColor
-        count.alignment = .right
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.documentView = editor
-        editor.owner = self
-        editor.delegate = self
-        editor.setup()
-        graph.owner = self
-        graph.isHidden = true
-        welcomeView()
+        window.titleVisibility = .hidden
+        window.backgroundColor = .shelf
+        window.tabbingMode = .disallowed
+        setupWorkspace()
+        welcome.prepare(self, initial: true)
+        blank.prepare(self, initial: false)
         window.delegate = self
         window.center()
         layout()
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
         #if TEST_UI
-            if demo {
-                DispatchQueue.main.async { self.runDemo() }
-                return
+            precondition(!window.isVisible)
+            runDemo()
+            return
+        #else
+            window.makeKeyAndOrderFront(nil)
+            if let file = pendingFile {
+                openFile(file)
+            } else if let i = CommandLine.arguments.firstIndex(of: "--vault"), i + 1 < CommandLine.arguments.count {
+                loadVault(URL(fileURLWithPath: CommandLine.arguments[i + 1], isDirectory: true))
+            } else if let p = UserDefaults.standard.string(forKey: "folder"),
+                FileManager.default.fileExists(atPath: p)
+            {
+                loadVault(URL(fileURLWithPath: p, isDirectory: true))
             }
         #endif
-        if let file = pendingFile {
-            openFile(file)
-        } else if let i = CommandLine.arguments.firstIndex(of: "--vault"), i + 1 < CommandLine.arguments.count {
-            loadVault(URL(fileURLWithPath: CommandLine.arguments[i + 1], isDirectory: true))
-        } else if let p = UserDefaults.standard.string(forKey: "folder"), FileManager.default.fileExists(atPath: p)
-        {
-            loadVault(URL(fileURLWithPath: p, isDirectory: true))
-        }
-    }
-
-    func welcomeView() {
-        let title = label("Hematite", 36, .bold)
-        let intro = label("Open a folder of Markdown notes. Your files stay where they are.", 15)
-        intro.textColor = .secondaryLabelColor
-        let open = NSButton(title: "Choose a folder…", target: self, action: #selector(choose))
-        open.bezelStyle = .rounded
-        open.controlSize = .large
-        let known = NSButton(title: "Open Obsidian vault", target: self, action: #selector(discover))
-        known.bezelStyle = .rounded
-        known.controlSize = .large
-        known.isHidden = Vault.discover().isEmpty
-        [title, intro, open, known].forEach(welcome.addSubview)
-        title.frame = NSRect(x: 42, y: 95, width: 350, height: 55)
-        intro.frame = NSRect(x: 44, y: 157, width: 540, height: 34)
-        open.frame = NSRect(x: 39, y: 210, width: 168, height: 40)
-        known.frame = NSRect(x: 211, y: 210, width: 198, height: 40)
     }
 
     func layout() {
         let w = root.bounds.width
         let h = root.bounds.height
-        let left: CGFloat = sidebarHidden ? 0 : 260
+        let sw = min(sideWidth, max(210, w - 550))
+        let left: CGFloat = sidebarHidden ? 0 : sw + 42
+        rail.isHidden = sidebarHidden
         sidebar.isHidden = sidebarHidden
-        sidebar.frame = NSRect(x: 0, y: 0, width: 260, height: h)
-        listScroll.frame = NSRect(x: 7, y: 161, width: 246, height: max(0, h - 197))
-        sidebarCount.frame = NSRect(x: 18, y: h - 26, width: 228, height: 20)
-        header.frame = NSRect(x: left, y: 0, width: w - left, height: 48)
-        breadcrumb.frame = NSRect(x: 52, y: 16, width: max(60, w - left - 285), height: 21)
-        mode.frame = NSRect(x: w - left - 214, y: 10, width: 202, height: 29)
-        tabBar.frame = NSRect(x: left, y: 48, width: w - left, height: 34)
-        scroll.frame = NSRect(x: left, y: 82, width: w - left, height: h - 114)
-        editor.setFrameSize(
-            NSSize(width: scroll.contentSize.width, height: max(scroll.contentSize.height, editor.frame.height)))
-        editor.minSize = scroll.contentSize
+        divider.isHidden = sidebarHidden
+        rail.frame = NSRect(x: 0, y: 0, width: 42, height: h)
+        chooseVaultButton.frame.origin.y = h - 39
+        sidebar.frame = NSRect(x: 42, y: 0, width: sw, height: h)
+        vaultTitle.frame = NSRect(x: 14, y: 12, width: sw - 60, height: 21)
+        newButton.frame.origin.x = sw - 38
+        search.frame = NSRect(x: 11, y: 46, width: sw - 22, height: 27)
+        heading.frame = NSRect(x: 15, y: 88, width: sw - 55, height: 17)
+        foldButton.frame.origin.x = sw - 34
+        listScroll.frame = NSRect(x: 6, y: 113, width: sw - 12, height: max(0, h - 146))
+        list.tableColumns[0].width = listScroll.contentSize.width
+        listHint.frame = NSRect(x: 15, y: 125, width: sw - 30, height: 40)
+        sidebarCount.frame = NSRect(x: 14, y: h - 24, width: sw - 23, height: 18)
+        divider.frame = NSRect(x: left - 3, y: 0, width: 7, height: h)
+        let content = w - left
+        tabBar.frame = NSRect(x: left, y: 0, width: content, height: 42)
+        tabsScroll.frame = NSRect(x: 44, y: 6, width: content - 82, height: 36)
+        header.frame = NSRect(x: left, y: 42, width: content, height: 34)
+        breadcrumb.frame = NSRect(x: 96, y: 9, width: content - 198, height: 18)
+        for b in modeButtons { b.frame.origin.x = content - 100 + CGFloat(b.tag) * 30 }
+        scroll.frame = NSRect(x: left, y: 76, width: content, height: h - 104)
+        sizeEditor()
         graph.frame = scroll.frame
-        welcome.frame = NSRect(x: left, y: 48, width: w - left, height: h - 80)
-        status.frame = NSRect(x: left + 20, y: h - 24, width: max(80, w - left - 244), height: 18)
-        count.frame = NSRect(x: w - 236, y: h - 24, width: 215, height: 18)
+        welcome.frame = root.bounds
+        blank.frame = scroll.frame
+        status.frame = NSRect(x: left + 14, y: h - 22, width: content - 248, height: 17)
+        count.frame = NSRect(x: w - 238, y: h - 22, width: 222, height: 17)
         drawTabs()
+    }
+    func sizeEditor() {
+        let w = scroll.contentSize.width
+        let inset = NSSize(width: max(editor.lineNumbers ? 48 : 30, (w - 720) / 2), height: 25)
+        let size = NSSize(width: w, height: max(scroll.contentSize.height, editor.frame.height))
+        if editor.textContainerInset != inset { editor.textContainerInset = inset }
+        if editor.minSize != scroll.contentSize { editor.minSize = scroll.contentSize }
+        if editor.frame.size != size { editor.setFrameSize(size) }
     }
     func windowDidResize(_ notification: Notification) { layout() }
     func windowDidEndLiveResize(_ notification: Notification) { editor.render(all: true) }
@@ -226,34 +162,36 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         layout()
         editor.render(all: true)
     }
-    func drawTabs() {
-        tabBar.subviews.forEach { $0.removeFromSuperview() }
-        guard !tabs.isEmpty else { return }
-        let width = min(185, (tabBar.bounds.width - 32) / CGFloat(tabs.count))
-        for (i, path) in tabs.enumerated() {
-            let b = NSButton(
-                title: vault?.notes[path]?.title ?? path, target: self, action: #selector(tabClick(_:)))
-            b.frame = NSRect(x: 16 + CGFloat(i) * width, y: 0, width: width - 4, height: 28)
-            b.bezelStyle = .accessoryBarAction
-            b.isBordered = path == current
-            b.contentTintColor = path == current ? .iron : .secondaryLabelColor
-            b.font = .systemFont(ofSize: 13, weight: path == current ? .semibold : .regular)
-            b.cell?.lineBreakMode = .byTruncatingTail
-            b.toolTip = path
-            b.tag = i
-            tabBar.addSubview(b)
-        }
-    }
     @objc func tabClick(_ b: NSButton) { openNote(tabs[b.tag]) }
     @objc func closeTab() {
+        if picker.superview != nil {
+            picker.dismiss()
+            return
+        }
         guard flush(), let i = tabs.firstIndex(of: current) else { return }
+        if !graph.isHidden {
+            returnToEditor()
+            return
+        }
+        let closing = current
+        if tabs.count > 1 {
+            let neighbor = tabs[i + 1 < tabs.count ? i + 1 : i - 1]
+            openNote(neighbor)
+            guard current == neighbor else { return }
+        }
         tabs.remove(at: i)
-        if tabs.isEmpty { clearNote() } else { openNote(tabs[min(i, tabs.count - 1)]) }
+        cached.removeValue(forKey: closing)
+        cacheOrder.removeAll { $0 == closing }
+        if tabs.isEmpty { clearNote() }
         drawTabs()
     }
     func clearNote() {
+        parseTimer?.invalidate()
+        saveTimer?.invalidate()
         current = ""
         doc = nil
+        window.title = "Hematite"
+        modeIndex = editor.live ? 0 : 1
         editor.isEditable = false
         loading = true
         editor.string = ""
@@ -269,34 +207,55 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     }
     @objc func changeMode() {
         guard vault != nil else { return }
-        if mode.selectedSegment == 2 {
+        picker.dismiss()
+        defer { updateTools() }
+        if modeIndex == 2 {
             showGraph(local: false)
         } else {
+            let leavingGraph = !graph.isHidden
             graph.isHidden = true
             scroll.isHidden = false
-            editor.live = mode.selectedSegment == 0
-            editor.render(all: true)
+            if leavingGraph {
+                breadcrumb.stringValue =
+                    current.isEmpty
+                    ? "Hematite" : String(current.dropLast(3)).replacingOccurrences(of: "/", with: "   /   ")
+                count.stringValue = ""
+                indexEditor()
+            }
+            if editor.live != (modeIndex == 0) {
+                editor.live = modeIndex == 0
+                if !editor.fresh { editor.rescan() }
+                editor.render(all: true)
+                editor.scrollRangeToVisible(editor.selectedRange())
+            }
             window.makeFirstResponder(editor)
         }
     }
     func showGraph(local: Bool) {
         guard let vault else { return }
+        picker.dismiss()
         indexEditor()
-        mode.selectedSegment = 2
+        modeIndex = 2
         graph.configure(vault, focus: current, local: local)
+        breadcrumb.stringValue =
+            local && !current.isEmpty
+            ? "Local graph   /   " + (vault.notes[current]?.title ?? current) : "Graph view"
+        count.stringValue = "\(graph.paths.count) notes  ·  \(graph.edges.count/2) links"
         scroll.isHidden = true
         graph.isHidden = false
         graph.needsDisplay = true
-        window.makeFirstResponder(nil)
+        updateTools()
+        window.makeFirstResponder(graph)
     }
     @objc func globalGraph() { showGraph(local: false) }
     @objc func localGraph() { showGraph(local: true) }
     @objc func changePane() {
         search.stringValue = ""
-        quick = false
+        resultIndex = 0
         refresh()
     }
     func refresh() {
+        updateTools()
         rows = []
         guard let v = vault else {
             list.reloadData()
@@ -306,14 +265,14 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             "\(v.notes.count) notes  ·  \(v.files.count-v.notes.count) other files"
             + (v.skipped > 0 || !v.errors.isEmpty ? "  ⚠︎ \(v.skipped+v.errors.count)" : "")
         let query = search.stringValue
-        if !query.isEmpty || quick {
-            rows = v.search(query, quick: quick).map {
+        if !query.isEmpty {
+            rows = v.search(query).map {
                 Row(title: $0.title, symbol: "doc.text", path: $0.path, detail: $0.path)
             }
-            heading.stringValue = (quick ? "QUICK OPEN" : "RESULTS") + "   \(rows.count)"
+            heading.stringValue = "RESULTS" + "   \(rows.count)"
         } else {
-            heading.stringValue = ["FILES", "RECENT", "LINKS", "OUTLINE", "TAGS"][max(0, panes.selectedSegment)]
-            switch panes.selectedSegment {
+            heading.stringValue = ["FILES", "RECENT", "LINKS", "OUTLINE", "TAGS"][max(0, paneIndex)]
+            switch paneIndex {
             case 1:
                 rows = v.search("").prefix(60).map { Row(title: $0.title, symbol: "clock", path: $0.path) }
             case 2:
@@ -338,15 +297,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
                 rows = tags.sorted().map { Row(title: $0, symbol: "number", path: "") }
             default:
                 var seen = Set<String>()
-                let paths = v.notes.keys.sorted { a, b in
-                    let x = a.split(separator: "/")
-                    let y = b.split(separator: "/")
-                    for i in 0..<min(x.count, y.count) {
-                        if (i == x.count - 1) != (i == y.count - 1) { return i != x.count - 1 }
-                        if x[i] != y[i] { return x[i].localizedStandardCompare(String(y[i])) == .orderedAscending }
-                    }
-                    return a < b
-                }
+                let paths = v.fileOrder()
                 for p in paths {
                     let parts = p.split(separator: "/")
                     var folder = ""
@@ -372,36 +323,48 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
                 }
             }
         }
+        listHint.stringValue =
+            query.isEmpty
+            ? [
+                "This vault has no notes", "No recent notes", "No links for this note", "No headings in this note",
+                "No tags in this vault",
+            ][paneIndex] : "No matching notes"
+        listHint.isHidden = !rows.isEmpty
+        if !rows.indices.contains(resultIndex) { resultIndex = 0 }
         list.reloadData()
     }
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
-    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat { rows[row].detail == nil ? 29 : 44 }
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat { rows[row].detail == nil ? 27 : 44 }
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         let item = rows[row]
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 242, height: item.detail == nil ? 29 : 44))
-        let x = CGFloat(min(item.indent, 7) * 13 + 10)
+        let h: CGFloat = item.detail == nil ? 27 : 44
+        let box = TreeRow(frame: NSRect(x: 0, y: 0, width: tableView.bounds.width, height: h))
+        let depth = min(item.indent, 7)
+        let x = CGFloat(depth * 15 + 7)
         let active = !current.isEmpty && current == item.path
-        let focused = (quick || !search.stringValue.isEmpty) && row == resultIndex
-        if active || focused {
-            box.wantsLayer = true
-            box.layer?.cornerRadius = 7
-            box.layer?.backgroundColor =
-                (focused
-                ? NSColor.controlAccentColor.withAlphaComponent(0.18) : NSColor.mineral.withAlphaComponent(0.13))
-                .cgColor
+        let focused = !search.stringValue.isEmpty && row == resultIndex
+        box.depth = depth
+        box.selected = (active && search.stringValue.isEmpty && item.offset == nil) || focused
+        let folder = item.symbol.hasPrefix("chevron")
+        let plain = item.symbol == "doc.text" && item.detail == nil
+        if !plain {
+            let icon = NSImageView(frame: NSRect(x: x, y: 6, width: 14, height: 15))
+            icon.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: folder ? 10 : 12, weight: .medium))
+            icon.contentTintColor = .secondaryLabelColor
+            box.addSubview(icon)
         }
-        let icon = NSImageView(frame: NSRect(x: x, y: box.bounds.height - 22, width: 15, height: 15))
-        icon.image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
-        icon.contentTintColor = active ? .iron : .secondaryLabelColor
-        box.addSubview(icon)
-        let name = label(item.title, 13, active || item.symbol.hasPrefix("chevron") ? .semibold : .regular)
-        name.frame = NSRect(x: x + 22, y: box.bounds.height - 24, width: 208 - x, height: 19)
-        if active { name.textColor = .iron }
+        let name = label(item.title, 13, active || folder ? .medium : .regular)
+        let indent = x + (plain ? 6 : 20)
+        name.frame = NSRect(x: indent, y: 6, width: max(20, box.bounds.width - indent - 7), height: 18)
+        name.textColor = active || folder ? .labelColor : .surface(0.31, 0.75)
+        name.autoresizingMask = [.width]
         box.addSubview(name)
         if let detail = item.detail {
             let sub = label(detail, 11)
             sub.textColor = .secondaryLabelColor
-            sub.frame = NSRect(x: x + 22, y: 2, width: 208 - x, height: 16)
+            sub.frame = NSRect(x: indent, y: 24, width: name.frame.width, height: 16)
+            sub.autoresizingMask = [.width]
             box.addSubview(sub)
         }
         box.toolTip = item.path
@@ -422,12 +385,8 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         }
     }
     func selectResult(_ row: Row) {
-        let q = quick ? "" : search.stringValue
-        if quick {
-            quick = false
-            search.stringValue = ""
-        }
-        openNote(row.path)
+        let q = search.stringValue
+        openNote(row.path, replaceTab: NSApp.currentEvent?.modifierFlags.contains(.command) != true)
         guard current == row.path else { return }
         if let offset = row.offset {
             jump(NSRange(location: offset, length: 0))
@@ -443,7 +402,6 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     }
     func controlTextDidChange(_ obj: Notification) {
         resultIndex = 0
-        if search.stringValue.isEmpty { quick = false }
         refresh()
     }
     @objc func searchReturn() {
@@ -457,7 +415,7 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             window.makeFirstResponder(editor)
             return true
         }
-        guard !rows.isEmpty && (quick || !search.stringValue.isEmpty) else { return false }
+        guard !rows.isEmpty && !search.stringValue.isEmpty else { return false }
         if commandSelector == #selector(NSResponder.moveDown(_:))
             || commandSelector == #selector(NSResponder.moveUp(_:))
         {
@@ -474,12 +432,12 @@ final class Studio: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         }
         return false
     }
-    @objc func findVault() { startSearch(false) }
-    @objc func switcher() { startSearch(true) }
-    func startSearch(_ fast: Bool) {
+    @objc func switcher() { picker.present(self) }
+    @objc func findVault() {
+        guard vault != nil else { return }
+        picker.dismiss()
         if sidebarHidden { toggleSidebar() }
         resultIndex = 0
-        quick = fast
         search.stringValue = ""
         refresh()
         window.makeFirstResponder(search)

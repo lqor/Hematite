@@ -16,6 +16,7 @@ extension Studio {
     }
 
     @objc func choose() {
+        picker.dismiss()
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -24,7 +25,30 @@ extension Studio {
     }
     @objc func discover() {
         let known = Vault.discover()
-        if known.count == 1, let folder = known.first { loadVault(folder) } else { choose() }
+        if known.isEmpty {
+            choose()
+            return
+        }
+        if known.count == 1, let folder = known.first {
+            loadVault(folder)
+            return
+        }
+        let menu = NSMenu()
+        for folder in known {
+            let item = menu.addItem(
+                withTitle: folder.lastPathComponent, action: #selector(openKnown(_:)), keyEquivalent: "")
+            item.representedObject = folder
+            item.target = self
+            item.toolTip = folder.path
+        }
+        menu.addItem(.separator())
+        let chooseFolder = menu.addItem(
+            withTitle: "Choose another folder…", action: #selector(choose), keyEquivalent: "")
+        chooseFolder.target = self
+        menu.popUp(positioning: nil, at: NSPoint(x: 41, y: 226), in: welcome.group)
+    }
+    @objc func openKnown(_ item: NSMenuItem) {
+        if let folder = item.representedObject as? URL { loadVault(folder) }
     }
     func application(_ sender: NSApplication, open urls: [URL]) {
         guard let file = urls.first else { return }
@@ -53,10 +77,23 @@ extension Studio {
             vault = v
             if !demo { UserDefaults.standard.set(v.root.path, forKey: "folder") }
             tabs = []
+            positions = [:]
+            cached = [:]
+            cacheOrder = []
+            backStack = []
+            forwardStack = []
+            paneIndex = 0
             cursors = [:]
-            collapsed = []
+            collapsed =
+                demo
+                ? []
+                : Set(
+                    v.notes.keys.compactMap { p -> String? in
+                        guard p.contains("/") else { return nil }
+                        return String(p.prefix(while: { $0 != "/" }))
+                    })
             search.stringValue = ""
-            quick = false
+            picker.dismiss()
             vaultTitle.stringValue = v.root.lastPathComponent
             vaultTitle.toolTip = v.root.path
             welcome.isHidden = true
@@ -81,6 +118,8 @@ extension Studio {
         do {
             try v.scan()
             editor.thumbnails.removeAllObjects()
+            cached.removeAll()
+            cacheOrder.removeAll()
             tabs.removeAll { v.notes[$0] == nil }
             if v.notes[current] != nil {
                 openNote(current, reload: true)
@@ -91,38 +130,119 @@ extension Studio {
         } catch { fail(error) }
     }
 
-    func openNote(_ path: String, reload: Bool = false) {
+    func openNote(_ path: String, reload: Bool = false, record: Bool = true, replaceTab: Bool = false) {
         guard let v = vault, v.notes[path] != nil else { return }
+        if !reload && current == path {
+            returnToEditor()
+            refresh()
+            return
+        }
         if !reload && !flush() { return }
         do {
             let next = try Document(v.checked(path))
-            if !current.isEmpty { cursors[current] = editor.selectedRange() }
             parseTimer?.invalidate()
             saveTimer?.invalidate()
             loading = true
+            let previous = current
+            if !previous.isEmpty {
+                cursors[previous] = editor.selectedRange()
+                positions[previous] = scroll.contentView.bounds.origin.y
+                if previous != path, let d = doc {
+                    if record {
+                        backStack.append(previous)
+                        forwardStack = []
+                    }
+                    editor.dismissSuggestions()
+                    editor.breakUndoCoalescing()
+                    if !editor.fresh { editor.rescan() }
+                    editor.delegate = nil
+                    // Save a Copy can leave a different buffer behind. Compare the parsed
+                    // UTF-16 units exactly, without transcoding the live NSTextView to UTF-8.
+                    if tabs.contains(previous) && d.original.count <= 1_048_576 && editor.pictures.count <= 3
+                        && editor.fresh && editor.lastSource == Array(d.text.utf16)
+                    {
+                        cached[previous] = (editor, scroll, d.original)
+                        cacheOrder.removeAll { $0 == previous }
+                        cacheOrder.append(previous)
+                    }
+                }
+            }
+            if !tabs.contains(path) {
+                if replaceTab, let i = tabs.firstIndex(of: previous) { tabs[i] = path } else { tabs.append(path) }
+            }
             current = path
             doc = next
             dirty = false
             conflict = false
-            if !tabs.contains(path) {
-                if tabs.count >= 6 { tabs.removeFirst() }
-                tabs.append(path)
-            }
             window.title = (v.notes[path]?.title ?? path) + " — Hematite"
             window.isDocumentEdited = false
-            breadcrumb.stringValue = path.replacingOccurrences(of: "/", with: "  /  ")
+            breadcrumb.stringValue = String(path.dropLast(3)).replacingOccurrences(of: "/", with: "   /   ")
             breadcrumb.toolTip = path
-            editor.load(next)
-            if let saved = cursors[path], NSMaxRange(saved) <= next.text.utf16.count { jump(saved) }
+            let old = editor
+            let oldScroll = scroll
+            let stored = cached.removeValue(forKey: path)
+            cacheOrder.removeAll { $0 == path }
+            while cacheOrder.count > 5 { cached.removeValue(forKey: cacheOrder.removeFirst()) }
+            let reuse = !reload && stored?.baseline == next.original
+            if reuse, let stored {
+                editor = stored.editor
+                scroll = stored.scroll
+            } else if previous != path && !previous.isEmpty {
+                editor = Editor(frame: NSRect(origin: .zero, size: scroll.contentSize))
+                editor.setup()
+                scroll = NSScrollView(frame: oldScroll.frame)
+                setupScroll()
+            }
+            editor.owner = self
+            editor.delegate = self
+            // Keep the text view in its own scroll view. Reparenting the text view
+            // can invalidate layout for the entire note, even at the same width.
+            let resized = scroll.frame.size != oldScroll.frame.size
+            let restyle =
+                editor.baseSize != old.baseSize || editor.live != old.live
+                || ((!editor.pictures.isEmpty) && (resized || editor.lineNumbers != old.lineNumbers))
+            let relayout = !reuse || resized || editor.lineNumbers != old.lineNumbers
+            editor.baseSize = old.baseSize
+            editor.live = old.live
+            editor.lineNumbers = old.lineNumbers
+            if scroll !== oldScroll {
+                if scroll.frame != oldScroll.frame { scroll.frame = oldScroll.frame }
+                root.replaceSubview(oldScroll, with: scroll)
+            }
+            if relayout { sizeEditor() }
+            if !reuse {
+                editor.load(next)
+                if let saved = cursors[path], NSMaxRange(saved) <= next.text.utf16.count { jump(saved) }
+            } else if restyle {
+                editor.render(all: true)
+            }
+            if relayout || restyle, let y = positions[path] {
+                editor.layoutManager?.ensureLayout(
+                    forBoundingRect: NSRect(
+                        x: 0, y: y, width: scroll.contentSize.width, height: scroll.contentSize.height),
+                    in: editor.textContainer!)
+                scroll.contentView.scroll(
+                    to: NSPoint(x: 0, y: max(0, min(editor.frame.height - scroll.contentSize.height, y))))
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            revealPath(path)
+            let wasGraph = !graph.isHidden
+            returnToEditor()
+            if !wasGraph {
+                if reuse, let note = v.notes[path] {
+                    count.stringValue =
+                        "\(editor.lineStarts.count) lines  ·  \(note.outgoing.count) links  ·  UTF-8"
+                } else {
+                    indexEditor()
+                }
+            }
             loading = false
-            mode.selectedSegment = editor.live ? 0 : 1
-            changeMode()
-            indexEditor()
             drawTabs()
             refresh()
             if let i = rows.firstIndex(where: { $0.path == current }) { list.scrollRowToVisible(i) }
             let pending = v.versions(path).appendingPathComponent("Pending.md")
             status.stringValue = next.mixed ? "Read-only · Mixed line endings" : "Saved"
+            status.toolTip = nil
             if !demo {
                 UserDefaults.standard.set(path, forKey: "note:" + v.root.path)
                 if let data = try? Data(contentsOf: pending), data != next.original {
@@ -146,7 +266,9 @@ extension Studio {
         status.stringValue = conflict ? "Conflict · Save a copy or reload" : "Editing…"
         parseTimer?.invalidate()
         saveTimer?.invalidate()
-        parseTimer = Timer.scheduledTimer(withTimeInterval: 0.065, repeats: false) { [weak self] _ in
+        // Keep short notes styled in the same event cycle. Avoid blocking long-note input.
+        if (editor.textStorage?.length ?? 0) < 32_000 && !editor.hasMarkedText() { editor.rescan() }
+        parseTimer = Timer.scheduledTimer(withTimeInterval: 0.045, repeats: false) { [weak self] _ in
             self?.indexEditor()
             self?.editor.suggest()
         }
@@ -169,8 +291,10 @@ extension Studio {
         let previous = note.targets
         note.update(editor.string, editor.tokens)
         if note.targets != previous { v.connect(note) }
-        count.stringValue = "\(editor.lineStarts.count) lines  ·  \(note.outgoing.count) links  ·  UTF-8"
-        if panes.selectedSegment >= 2 || !search.stringValue.isEmpty { refresh() }
+        if graph.isHidden {
+            count.stringValue = "\(editor.lineStarts.count) lines  ·  \(note.outgoing.count) links  ·  UTF-8"
+        }
+        if !loading && (paneIndex >= 2 || !search.stringValue.isEmpty) { refresh() }
     }
     @discardableResult
     func flush(interactive: Bool = true) -> Bool {
@@ -239,6 +363,7 @@ extension Studio {
     @objc func newNote() { promptNote(copy: false) }
     @objc func saveCopy() { promptNote(copy: true) }
     func promptNote(copy: Bool, initial: String = "") {
+        picker.dismiss()
         guard let v = vault else {
             choose()
             return
@@ -300,11 +425,11 @@ extension Studio {
             if doc?.url == d.url { editor.replace(editor.selectedRange(), "![[\(name)]]") }
         } catch { fail(error) }
     }
-    func follow(_ t: Token) {
+    func follow(_ t: Token, newTab: Bool = false) {
         guard let v = vault else { return }
         let ns = editor.string as NSString
         if t.kind == .tag {
-            startSearch(false)
+            findVault()
             search.stringValue = ns.substring(with: t.range)
             refresh()
             return
@@ -322,7 +447,7 @@ extension Studio {
             return
         }
         if v.notes[p] != nil {
-            if p != current { openNote(p) }
+            if p != current { openNote(p, replaceTab: !newTab) }
             guard current == p, let hash = target.firstIndex(of: "#") else { return }
             let fragment = String(target[target.index(after: hash)...]).removingPercentEncoding ?? ""
             let body = editor.string as NSString
@@ -342,6 +467,7 @@ extension Studio {
     @objc func code() { editor.wrap("`") }
     @objc func toggleNumbers() {
         editor.lineNumbers.toggle()
+        sizeEditor()
         editor.needsDisplay = true
     }
     @objc func zoomIn() {
@@ -353,11 +479,11 @@ extension Studio {
         editor.render(all: true)
     }
     @objc func live() {
-        mode.selectedSegment = 0
+        modeIndex = 0
         changeMode()
     }
     @objc func source() {
-        mode.selectedSegment = 1
+        modeIndex = 1
         changeMode()
     }
     func menu() {
@@ -417,6 +543,11 @@ extension Studio {
         add(format, "Inline Code", #selector(code), "e")
         add(format, "Format Table", #selector(formatTable), "t", shift)
         let view = group("View")
+        add(view, "Back", #selector(goBack), "[")
+        add(view, "Forward", #selector(goForward), "]")
+        add(view, "Previous Tab", #selector(tabPrevious), "[", shift)
+        add(view, "Next Tab", #selector(tabNext), "]", shift)
+        view.addItem(.separator())
         add(view, "Live Preview", #selector(live), "1")
         add(view, "Source", #selector(source), "2")
         add(view, "Graph", #selector(globalGraph), "g")

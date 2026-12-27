@@ -5,59 +5,146 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hematite — A native Mac editor for Obsidian vaults</title>
 <meta name="description" content="Open an existing Obsidian vault on your Mac. Write Markdown, follow wiki links and explore your graph. Free, local and open source.">
-<meta name="theme-color" content="#f8f6f1">
-<meta property="og:title" content="Hematite — Your vault, in plain text.">
+<meta name="theme-color" content="#0d0d0e">
+<meta property="og:title" content="Hematite — A native Mac editor for your Obsidian vault">
 <meta property="og:description" content="A native Markdown editor for your Obsidian vault, built with Blood and AppKit.">
-<meta property="og:image" content="https://lqor.github.io/Hematite/assets/live.webp">
+<meta property="og:image" content="https://lqor.github.io/Hematite/assets/dark.webp">
 <link rel="icon" href="assets/hematite.svg">
-<link rel="stylesheet" href="style.css">
-<script defer src="app.js"></script>
+<link rel="stylesheet" href="style.css?v=0.2.0">
+<script defer src="app.js?v=0.2.0"></script>
+<noscript><style>
+  .tabs, .map, #links, #copy {display:none}
+  .hero {grid-template-columns:1fr}
+  .metric[hidden] {display:block!important}
+  #source[hidden] {display:flex!important}
+</style></noscript>
 </head>
 <body>
-<header class="wrap">
-<a class="brand" href="./"><img src="assets/hematite.svg" width="43" height="43" alt="">Hematite</a>
-<nav><a href="#editor">Editor</a><a href="#questions">FAQ</a><a href="guide.html">Guide</a><a class="git" href="https://github.com/lqor/Hematite">GitHub <span>↗</span></a></nav>
+<header class="wrap mast">
+<a href="https://github.com/lqor/Hematite/releases/tag/v0.2.0" class="version"><i></i>v0.2.0 preview</a>
+<nav><a href="#benchmarks">benchmarks</a><a href="#editor">editor</a><a href="guide.html">guide</a><a href="https://github.com/lqor/Hematite">GitHub ↗</a></nav>
 </header>
-<main>
-<section class="hero wrap">
-<div class="copy">
-<p class="eyebrow"><i></i> OPEN SOURCE &nbsp; / &nbsp; MACOS</p>
-<h1>Your vault,<br>in <em>plain text.</em></h1>
-<p class="lede">A native Mac editor for your Obsidian vault. Write in Markdown, follow links and see how your notes fit together.</p>
-<div class="actions">
-<a class="primary" href="https://github.com/lqor/Hematite/releases/download/v0.1.0/Hematite-0.1.0-arm64.zip"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v14m-6-6 6 6 6-6M4 16v5h16v-5"/></svg>Download for Mac</a>
-<a class="under" href="guide.html#install">Install guide ↗</a>
+<main class="wrap">
+<section class="hero">
+<div>
+<h1><img src="assets/wordmark.svg" alt="Hematite" width="409" height="72"></h1>
+<p class="intro">A <a href="#editor"><mark>native Mac editor</mark></a> for your Obsidian vault.<br>
+Write in <a href="#editor"><mark>Markdown</mark></a>. Follow <a href="#network"><mark>wiki links</mark></a>.<br>
+Keep your files where they are.</p>
+<p class="muted">Built with <a href="https://blood-lang.org/">Blood</a> and AppKit. Free and open source.</p>
+<div class="tabs" role="group" aria-label="Installation" data-group="install">
+<button aria-pressed="true" aria-controls="mac">Mac</button>
+<button aria-pressed="false" aria-controls="source">Build from source</button>
 </div>
-<p class="meta">v0.1.0 preview · Apple silicon · macOS 15+<br>Ad-hoc signed, unnotarized · <a href="https://github.com/lqor/Hematite#build-from-source">Build from source</a></p>
+<div class="install" id="mac">
+<a class="download" href="https://github.com/lqor/Hematite/releases/download/v0.2.0/Hematite-0.2.0-arm64.zip"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v14m-6-6 6 6 6-6M4 16v5h16v-5"/></svg>Download for Mac</a>
+<span>Apple silicon · macOS 15+</span>
 </div>
-<div class="map">
+<div class="install" id="source" hidden>
+<pre id="buildcmd">git clone https://github.com/lqor/Hematite.git
+cd Hematite &amp;&amp; ./build.sh</pre>
+<button id="copy" aria-live="polite">copy</button>
+</div>
+<p class="meta" id="install-note">Ad-hoc signed, unnotarized. <a href="guide.html#install">Install guide ↗</a></p>
+</div>
+<div class="map" id="network">
 <svg id="web" viewBox="0 0 570 500" role="group" aria-label="Interactive example graph. Select a note to highlight its links."></svg>
-<div class="mapinfo"><span aria-live="polite" id="selection">Hematite</span><button id="reset" type="button">Reset graph ↺</button></div>
+<div class="mapinfo"><span aria-live="polite" id="selection">Hematite</span><button id="reset" type="button">Reset ↺</button></div>
 </div>
 </section>
-<section class="showcase wrap" id="editor">
-<div class="showtop"><h2>One folder. Three views.</h2><div class="switch" aria-label="App screenshots"><button data-mode="live" aria-pressed="true">Live</button><button data-mode="source" aria-pressed="false">Source</button><button data-mode="graph" aria-pressed="false">Graph</button><button data-mode="dark" aria-pressed="false">Dark</button></div></div>
-<figure>
+<section class="split bench" id="benchmarks">
+<div class="aside">
+<h2>Benchmarks</h2>
+<p id="insight" aria-live="polite"><mark>76% less</mark> memory at idle on the same 125-note vault.</p>
+<a href="#method">How we tested ↓</a>
+</div>
+<div class="content">
+<div class="tabs" role="group" aria-label="Benchmark category" data-group="bench">
+<button aria-pressed="true" aria-controls="memory">Memory</button>
+<button aria-pressed="false" aria-controls="typing">Typing</button>
+<button aria-pressed="false" aria-controls="startup">Startup</button>
+<button aria-pressed="false" aria-controls="views">Search &amp; graph</button>
+<button aria-pressed="false" aria-controls="engine">Engine</button>
+<button aria-pressed="false" aria-controls="editing">Editing</button>
+</div>
+<div id="memory" class="metric">
+<table class="bars"><thead><tr><th>Footprint</th><th class="axis"><span>Hematite</span><span>Obsidian</span></th><th>Change</th><th>Hematite</th><th>Obsidian</th></tr></thead><tbody>
+<tr><th>Idle</th><td><div class="bar" style="--pct:24.15%"></div></td><td>76% less</td><td>62.9 MiB</td><td>260.7 MiB</td></tr>
+<tr><th>After search</th><td><div class="bar" style="--pct:18.35%"></div></td><td>82% less</td><td>64.6 MiB</td><td>352.0 MiB</td></tr>
+<tr><th>Graph open*</th><td><div class="bar" style="--pct:10.72%"></div></td><td>89% less</td><td>64.7 MiB</td><td>603.7 MiB</td></tr>
+</tbody></table>
+<p class="note">Each bar uses Obsidian’s footprint as 100%. Search and graph are single snapshots. *Obsidian also displayed unresolved links, so the graphs differed.</p>
+</div>
+<div id="typing" class="metric" hidden>
+<table class="bars"><thead><tr><th>Key to frame</th><th class="axis"><span>Hematite</span><span>Obsidian</span></th><th>Change</th><th>Hematite</th><th>Obsidian</th></tr></thead><tbody>
+<tr><th>Median</th><td><div class="bar" style="--pct:64.81%"></div></td><td>35% lower</td><td>12.6 ms</td><td>19.4 ms</td></tr>
+<tr><th>Fastest</th><td><div class="bar" style="--pct:54.81%"></div></td><td>45% lower</td><td>8.0 ms</td><td>14.6 ms</td></tr>
+<tr><th>Slowest</th><td><div class="bar" style="--pct:62.86%"></div></td><td>37% lower</td><td>18.3 ms</td><td>29.1 ms</td></tr>
+</tbody></table>
+<p class="note">Six keystrokes per app in one 4.5 KB note. We measured from sending a key to the first visible editor change. The samples overlap.</p>
+</div>
+<div id="startup" class="metric" hidden>
+<table><thead><tr><th>Visible note</th><th>Run 1</th><th>Run 2</th></tr></thead><tbody>
+<tr><th>Hematite</th><td>0.54 s</td><td>Unconfirmed</td></tr>
+<tr><th>Obsidian</th><td>11.09 s</td><td>7.51 s</td></tr>
+</tbody></table>
+<p class="note">Separate profiles and warm caches. One Hematite capture missed the text threshold. An earlier Obsidian pilot timed out at 12 seconds. Too few confirmed launches for a speed ratio.</p>
+</div>
+<div id="views" class="metric" hidden>
+<table><thead><tr><th>Visible by</th><th>Hematite</th><th>Obsidian</th></tr></thead><tbody>
+<tr><th>Search results</th><td>≤ 1.25 s</td><td>≤ 1.25 s</td></tr>
+<tr><th>Graph nodes</th><td>≤ 1.90 s</td><td>≤ 1.90 s</td></tr>
+</tbody></table>
+<p class="note">We waited before checking the screen. Both apps had results by then. These are upper bounds from one trial each. We couldn’t tell which app finished first.</p>
+</div>
+<div id="engine" class="metric" hidden>
+<table><thead><tr><th>Hematite only</th><th>Median</th><th>p95</th><th>Runs</th></tr></thead><tbody>
+<tr><th>Index vault</th><td>78.805 ms</td><td>181.044 ms</td><td>10</td></tr>
+<tr><th>Parse 202 KB</th><td>1.333 ms</td><td>1.421 ms</td><td>100</td></tr>
+<tr><th>Search</th><td>0.070 ms</td><td>0.092 ms</td><td>100</td></tr>
+<tr><th>Quick open</th><td>0.016 ms</td><td>0.018 ms</td><td>100</td></tr>
+<tr><th>Graph layout</th><td>2.463 ms</td><td>2.624 ms</td><td>30</td></tr>
+</tbody></table>
+<p class="note">The harness reports the upper median and 95th percentile. Search uses the in-memory index. Graph layout starts with resolved links. Both exclude drawing.</p>
+</div>
+<div id="editing" class="metric" hidden>
+<table><thead><tr><th>Hematite 0.2.0</th><th>Median</th><th>Range</th></tr></thead><tbody>
+<tr><th>Open 201 KB</th><td>55.19 ms</td><td>54.06–59.25 ms</td></tr>
+<tr><th>Edit + reindex</th><td>10.18 ms</td><td>10.07–10.48 ms</td></tr>
+<tr><th>Cached tab switch</th><td>1.05 ms</td><td>1.02–1.06 ms</td></tr>
+</tbody></table>
+<p class="note">Five offscreen runs on generated notes. Each run opened the large note once, made 12 edits and switched tabs 30 times. We summarize each run with its upper median. These timings exclude the next screen refresh and autosave.</p>
+</div>
+<p class="environment">Pilot · M2 Pro · 16 GiB · Hematite 0.1.0 / Obsidian 1.16.2</p>
+</div>
+</section>
+<section class="split" id="editor">
+<div class="aside"><h2>Editor</h2><p id="caption" aria-live="polite">Live Preview reveals Markdown on the line you’re editing. Move away and the formatting returns.</p><a href="guide.html#shortcuts">Keyboard shortcuts ↗</a></div>
+<div class="content">
+<div class="tabs switch" role="group" aria-label="App screenshots"><button data-mode="dark" aria-pressed="true">Dark</button><button data-mode="live" aria-pressed="false">Light</button><button data-mode="source" aria-pressed="false">Source</button><button data-mode="graph" aria-pressed="false">Graph</button><button data-mode="switcher" aria-pressed="false">Quick Open</button></div>
+<figure class="dark">
 <div class="chrome"><span></span><span></span><span></span><b>Fieldwork — Hematite</b></div>
-<img id="screen" src="assets/live.webp" alt="Hematite Live Preview editing a field journal with local links, headings, tasks and code." width="1180" height="770" fetchpriority="high">
+<a href="assets/dark.webp?v=0.2.0" id="full" aria-label="Open full-size app screenshot"><img id="screen" src="assets/dark.webp?v=0.2.0" alt="Hematite editing linked field notes with checkboxes and a code block in dark mode." width="1180" height="770"></a>
 </figure>
-<p class="caption" id="caption" aria-live="polite">Live Preview reveals the Markdown on the line you're editing. Move away and the formatting returns.</p>
-</section>
-<section class="features wrap">
-<div><small>01 / FILES</small><h3>Open the folder.</h3><p>Choose your vault and start writing. Your notes stay in their original folders as UTF-8 Markdown. No import or account required.</p></div>
-<div><small>02 / LINKS</small><h3>Follow a thought.</h3><p>Type <code>[[</code> to link a note. Jump through backlinks, see the whole graph or narrow it to the neighbors of one note.</p></div>
-<div><small>03 / RECOVERY</small><h3>Keep a way back.</h3><p>Hematite checks for outside changes before saving and keeps local recovery copies. A conflicting save stops for your review.</p></div>
-</section>
-<section class="keys">
-<div class="wrap keysinner">
-<div><p class="eyebrow"><i></i> THE EDITOR</p><h2>Stay on<br>the keyboard.</h2><p>Use <code>/</code> at the start of a line to insert a table, task, heading or code block.</p><a class="under" href="guide.html#shortcuts">See the shortcuts ↗</a></div>
-<div class="commands">
-<div>Quick open <kbd>⌘ O</kbd></div><div>Search your vault <kbd>⇧ ⌘ F</kbd></div><div>Open today’s note <kbd>⇧ ⌘ D</kbd></div><div>Format a table <kbd>⇧ ⌘ T</kbd></div><div>Explore the graph <kbd>⌘ G</kbd></div>
-</div>
 </div>
 </section>
-<section class="questions wrap" id="questions">
-<h2>Good to know.</h2>
+<section class="split" id="links">
+<div class="aside"><h2>Linked notes</h2><p>Type <mark>[[</mark> to find a note. Follow its links or open its neighborhood with ⇧⌘G.</p></div>
+<div class="content notebook">
+<p class="note">Select a wiki link to explore this sample vault.</p>
+<article id="example"><h3></h3><p></p><div id="neighbors"></div></article>
+<button id="trail" disabled>← Previous note</button>
+</div>
+</section>
+<section class="split" id="method">
+<div class="aside"><h2>How we tested</h2><p>One Mac. Two local copies of the same vault.</p><a href="https://github.com/lqor/Hematite/blob/main/BENCHMARKS.md">Full results ↗</a></div>
+<div class="content">
+<p>We opened the same note in both apps with community plugins and sync off. The vault contained <mark>125 Markdown files</mark> and 148 PNGs. All 125 notes matched the original bytes after decoding and re-encoding in memory.</p>
+<p>Memory includes each app and its helper processes. We took five readings per idle sample, with one sample for Hematite and two for Obsidian. We timed six keystrokes per app from input to the first changed frame.</p>
+<p class="note">The December 2026 comparison used Hematite 0.1.0. The Editing tab shows a separate offscreen test of 0.2.0 on generated notes. We haven’t repeated the Obsidian comparison on the new interface.</p>
+</div>
+</section>
+<section class="split questions" id="questions"><div class="aside"><h2>Questions</h2></div>
 <div>
 <details open><summary>Can I keep using Obsidian?</summary><p>Yes. Both apps work with the same files. Close the note in one editor before changing it in the other, and rescan with ⌘R after changes. Try a copy of your vault first. Hematite is an independent preview.</p></details>
 <details><summary>What carries over?</summary><p>Markdown files, folders, wiki links, local images, tasks and common daily note settings. Hematite leaves your .obsidian folder alone. Community plugins, Canvas, Bases, sync, automatic link rewriting and full rendering parity are outside this release.</p></details>
@@ -68,5 +155,5 @@
 </div>
 </section>
 </main>
-<footer class="wrap"><a class="brand" href="./"><img src="assets/hematite.svg" width="35" height="35" alt="">Hematite</a><span>Independent project. Unaffiliated with Obsidian.</span><a href="guide.html#privacy">Privacy</a><a href="https://github.com/lqor/Hematite/releases/tag/v0.1.0">Releases ↗</a></footer>
+<footer class="wrap"><a class="brand" href="./"><img src="assets/hematite.svg" width="35" height="35" alt="">Hematite</a><span>Independent project. Unaffiliated with Obsidian.</span><a href="guide.html#privacy">Privacy</a><a href="https://github.com/lqor/Hematite/releases/tag/v0.2.0">Releases ↗</a></footer>
 </body></html>

@@ -1,23 +1,28 @@
 <p align="center"><img src="docs/assets/hematite.svg" width="104" alt=""></p>
 <h1 align="center">Hematite</h1>
 <p align="center">A native Mac Markdown editor for existing Obsidian vaults.</p>
-<p align="center"><a href="https://lqor.github.io/Hematite/">Website</a> · <a href="https://github.com/lqor/Hematite/releases/tag/v0.1.0">Download for Apple silicon</a> · <a href="https://lqor.github.io/Hematite/guide.html">Guide</a> · <a href="BENCHMARKS.md">Benchmarks</a></p>
+<p align="center"><a href="https://lqor.github.io/Hematite/">Website</a> · <a href="https://github.com/lqor/Hematite/releases/tag/v0.2.0">Download for Apple silicon</a> · <a href="https://lqor.github.io/Hematite/guide.html">Guide</a> · <a href="BENCHMARKS.md">Benchmarks</a></p>
 
-![Hematite showing a sample Markdown field journal](docs/assets/live.webp)
+![Hematite showing a sample Markdown field journal](docs/assets/dark.webp)
 
 Hematite opens a folder of plain Markdown files in place. The Blood engine handles document encoding, Markdown spans, code coloring, search ranking, link matching, graph layout, editing operations and save decisions. A Swift host connects it to AppKit, TextKit, ImageIO and macOS file coordination.
 
-**0.1.0 is a preview.** Start with a copy of your vault and keep a separate backup. The Apple silicon download targets macOS 15 or newer. It is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block it. You can inspect and compile the source instead.
+**0.2.0 is a preview.** Start with a copy of your vault and keep a separate backup. The Apple silicon download targets macOS 15 or newer. It is ad-hoc signed and has not been notarized by Apple. Gatekeeper may block it. You can inspect and compile the source instead.
 
 ## Get started
 
 1. Open a Markdown folder with ⇧⌘O or choose an existing Obsidian vault on the welcome screen.
 2. Open a note with ⌘O, search with ⇧⌘F or create a note with ⌘N. A name like `Fieldwork/Station 04` creates a subfolder.
 3. Switch between Live Preview and Source with ⌘1 and ⌘2. Both edit the same text. Type `[[` for link suggestions or `/` at the start of a line for blocks.
-4. Command-click a link. Explore incoming links, outgoing links, tags and the outline in the sidebar. Use ⌘G for the vault graph or ⇧⌘G for the current note's neighborhood.
-5. Press ⌘R after changing files with other tools.
+4. Click a file or a rendered wiki link to use the current tab. Command-click to open another tab. Go back or forward with ⌘[ and ⌘]. Use ⇧⌘[ and ⇧⌘] to move between tabs.
+5. Drag the sidebar edge to resize it. Use the side buttons for recent files, links, tags or the outline. Open the graph with ⌘G and the current note's neighborhood with ⇧⌘G.
+6. Press ⌘R after changing files with other tools.
 
 Hematite supports headings, bold, italic, code, task markers, list continuation and indentation, block quotes, manual pipe-table alignment, Markdown and wiki links, local image embeds, pasted PNGs, daily notes and simple templates. The guide covers shortcuts and limitations.
+
+## Performance
+
+On an M2 Pro with a 125-note vault, Hematite 0.1.0 used 62.9 MiB at idle and Obsidian 1.16.2 used 260.7 MiB. This small pilot predates the 0.2.0 interface and its editor cache. See the [measurements and limitations](BENCHMARKS.md) for typing, startup, search, graph and memory results.
 
 ## File safety
 
@@ -54,7 +59,7 @@ blood test
 build/ui-test --demo
 ```
 
-Run the integration tests in a normal Mac user session. macOS file coordination requires its system service. The UI test opens an AppKit window, uses a disposable, generated vault and writes screenshots under `build/`. Its driver is excluded from distribution builds. See [BENCHMARKS.md](BENCHMARKS.md) for a read-only vault audit.
+Run the integration tests in a normal Mac user session. macOS file coordination requires its system service. The UI test runs AppKit offscreen with foreground activation prohibited. It uses a disposable, generated vault and writes screenshots under `build/`. Its driver is excluded from distribution builds. See [BENCHMARKS.md](BENCHMARKS.md) for a read-only vault audit.
 
 ## Project map
 

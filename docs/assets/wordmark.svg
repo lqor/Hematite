@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 409 72" fill="#ff4351">
+<title>Hematite</title>
+<g>
+<path d="M1 17 20 6v24l19-11v-7L58 1v54L39 66V41L20 52v9L1 72Z"/>
+<path fill="#ff7a66" d="M1 17 20 6 10 34Zm9 17 29-15 10 9Z"/>
+<path fill="#ac1129" d="M1 72 10 34l10 18ZM20 52l29-24-10 13ZM49 28 58 1v54Z"/>
+<path fill="#da1b31" d="M10 34 20 6v24ZM39 66V41l10-13Z"/>
+</g>
+<path d="M77 6h13v23h10V6h13v60h-13V41H90v25H77zM120 6h32v11h-19v13h15v11h-15v14h19v11h-32zM159 6h17l7 29 7-29h17v60h-12V33l-7 28h-10l-7-28v33h-12z"/>
+<path fill-rule="evenodd" d="M213 66 224 6h19l11 60h-14l-1.6-11h-10L227 66Zm17-22h7l-3.5-24z"/>
+<path d="M253 6h37v12h-12v48h-13V18h-12zM296 6h13v60h-13zM315 6h37v12h-12v48h-13V18h-12zM358 6h33v11h-20v13h16v11h-16v14h20v11h-33z"/>
+</svg>
