@@ -1,0 +1,98 @@
+namespace hematite
+
+/// An editing operation, never run automatically on open or save. Only
+/// normalize rectangular pipe tables with an explicit separator row.
+@derive(Copy)
+struct Cell { a: u64, b: u64 }
+
+fn cells(s: [u16], a: u64, b: u64) -> Vec<Cell> {
+    let result = Vec.new<Cell>()
+    let start = spaces(s,a,b)
+    if start == b || s[start] != 124 { return move result }
+    let i = start+1
+    let x = i
+    let code = 0u64
+    while i < b {
+        if s[i] == 92 && i+1 < b { i += 2; continue }
+        if s[i] == 96 {
+            let end = run_end(s,i,b)
+            if code == 0 { code = end-i } else if end-i == code { code = 0 }
+            i = end
+            continue
+        }
+        if s[i] == 124 && code == 0 {
+            let left = spaces(s,x,i)
+            let right = i
+            while right > left && blank(s[right-1]) { right -= 1 }
+            result.push(Cell { a:left,b:right })
+            x = i+1
+        }
+        i += 1
+    }
+    if spaces(s,x,b) != b { result.clear() }
+    move result
+}
+
+fn separator(s: [u16], a: u64, b: u64) -> bool {
+    if b <= a { return false }
+    let start = if s[a] == 58 { a+1 } else { a }
+    let end = if s[b-1] == 58 { b-1 } else { b }
+    start < end && s[start] == 45 && run_end(s,start,end) == end
+}
+
+@export("hem_table")
+pub fn table(s: [u16], mut out: [u16]) -> u64 {
+    let rows = Vec.new<Vec<Cell>>()
+    let widths = Vec.new<u64>()
+    let a = 0u64
+    while a < s.len() {
+        let b = seek(s,a,s.len(),10)
+        let row = cells(s,a,b)
+        if row.len() == 0 || row.len() > 128 { return 0 }
+        if rows.len() == 0 {
+            for _ in 0..row.len() { widths.push(3) }
+        }
+        if row.len() != widths.len() { return 0 }
+        for j in 0..row.len() {
+            let x = row[j].a
+            let y = row[j].b
+            if rows.len() == 1 && !separator(s,x,y) { return 0 }
+            widths[j] = std.num.max(widths[j],y-x)
+        }
+        rows.push(move row)
+        a = b+1
+    }
+    if rows.len() < 2 { return 0 }
+    let p = 0u64
+    for i in 0..rows.len() {
+        if p >= out.len() { return 0 }
+        out[p] = 124
+        p += 1
+        for j in 0..widths.len() {
+            let left = rows[i][j].a
+            let right = rows[i][j].b
+            let width = widths[j]
+            if p+width+3 > out.len() { return 0 }
+            out[p] = 32
+            p += 1
+            for k in 0..width {
+                if i == 1 {
+                    out[p] = if (k == 0 && s[left] == 58) ||
+                        (k+1 == width && s[right-1] == 58) { 58 } else { 45 }
+                } else {
+                    out[p] = if k < right-left { s[left+k] } else { 32 }
+                }
+                p += 1
+            }
+            out[p] = 32
+            out[p+1] = 124
+            p += 2
+        }
+        if i+1 < rows.len() || s[s.len()-1] == 10 {
+            if p >= out.len() { return 0 }
+            out[p] = 10
+            p += 1
+        }
+    }
+    p
+}

@@ -1,0 +1,60 @@
+namespace hematite
+
+/// Decode a Markdown document without normalizing Unicode. The host checks
+/// UTF-8 before presenting the text. Return style in the high word (bit 0
+/// BOM, bit 1 LF, bit 2 CRLF, bit 3 CR), length plus one in the low word.
+/// A combination of newline bits signals a mixed, read-only document.
+@export("hem_decode")
+pub fn decode(src: [u8], mut dst: [u8]) -> u64 {
+    if dst.len() < src.len() || src.len() >= 4294967295 { return 0 }
+    let i = 0u64
+    let j = 0u64
+    let flags = 0u64
+    if src.len() >= 3 && src[0] == 239 && src[1] == 187 && src[2] == 191 {
+        i = 3
+        flags = 1
+    }
+    while i < src.len() {
+        let c = src[i]
+        i += 1
+        if c == 0 { return 0 }
+        if c == 13 {
+            if i < src.len() && src[i] == 10 {
+                flags = flags | 4
+                i += 1
+            } else { flags = flags | 8 }
+            dst[j] = 10
+        } else {
+            if c == 10 { flags = flags | 2 }
+            dst[j] = c
+        }
+        j += 1
+    }
+    (flags << 32) | (j+1)
+}
+
+@export("hem_encode")
+pub fn encode(src: [u8], flags: u64, mut dst: [u8]) -> u64 {
+    let style = flags & 14
+    if style != 0 && style != 2 && style != 4 && style != 8 { return 0 }
+    let pos = 0u64
+    if flags & 1 != 0 {
+        if dst.len() < 3 { return 0 }
+        dst[0] = 239
+        dst[1] = 187
+        dst[2] = 191
+        pos = 3
+    }
+    for i in 0..src.len() {
+        if pos >= dst.len() || src[i] == 0 { return 0 }
+        if src[i] == 10 && (style == 4 || style == 8) {
+            dst[pos] = 13
+            pos += 1
+            if style == 8 { continue }
+        }
+        if pos >= dst.len() { return 0 }
+        dst[pos] = src[i]
+        pos += 1
+    }
+    pos+1
+}

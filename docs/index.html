@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hematite — A native Mac editor for Obsidian vaults</title>
+<meta name="description" content="Open an existing Obsidian vault on your Mac. Write Markdown, follow wiki links and explore your graph. Free, local and open source.">
+<meta name="theme-color" content="#f8f6f1">
+<meta property="og:title" content="Hematite — Your vault, in plain text.">
+<meta property="og:description" content="A native Markdown editor for your Obsidian vault, built with Blood and AppKit.">
+<meta property="og:image" content="https://lqor.github.io/Hematite/assets/live.webp">
+<link rel="icon" href="assets/hematite.svg">
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="wrap">
+<a class="brand" href="./"><img src="assets/hematite.svg" width="43" height="43" alt="">Hematite</a>
+<nav><a href="#editor">Editor</a><a href="#questions">FAQ</a><a href="guide.html">Guide</a><a class="git" href="https://github.com/lqor/Hematite">GitHub <span>↗</span></a></nav>
+</header>
+<main>
+<section class="hero wrap">
+<div class="copy">
+<p class="eyebrow"><i></i> OPEN SOURCE &nbsp; / &nbsp; MACOS</p>
+<h1>Your vault,<br>in <em>plain text.</em></h1>
+<p class="lede">A native Mac editor for your Obsidian vault. Write in Markdown, follow links and see how your notes fit together.</p>
+<div class="actions">
+<a class="primary" href="https://github.com/lqor/Hematite/releases/download/v0.1.0/Hematite-0.1.0-arm64.zip"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v14m-6-6 6 6 6-6M4 16v5h16v-5"/></svg>Download for Mac</a>
+<a class="under" href="guide.html#install">Install guide ↗</a>
+</div>
+<p class="meta">v0.1.0 preview · Apple silicon · macOS 15+<br>Ad-hoc signed, unnotarized · <a href="https://github.com/lqor/Hematite#build-from-source">Build from source</a></p>
+</div>
+<div class="map">
+<svg id="web" viewBox="0 0 570 500" role="group" aria-label="Interactive example graph. Select a note to highlight its links."></svg>
+<div class="mapinfo"><span aria-live="polite" id="selection">Hematite</span><button id="reset" type="button">Reset graph ↺</button></div>
+</div>
+</section>
+<section class="showcase wrap" id="editor">
+<div class="showtop"><h2>One folder. Three views.</h2><div class="switch" aria-label="App screenshots"><button data-mode="live" aria-pressed="true">Live</button><button data-mode="source" aria-pressed="false">Source</button><button data-mode="graph" aria-pressed="false">Graph</button><button data-mode="dark" aria-pressed="false">Dark</button></div></div>
+<figure>
+<div class="chrome"><span></span><span></span><span></span><b>Fieldwork — Hematite</b></div>
+<img id="screen" src="assets/live.webp" alt="Hematite Live Preview editing a field journal with local links, headings, tasks and code." width="1180" height="770" fetchpriority="high">
+</figure>
+<p class="caption" id="caption" aria-live="polite">Live Preview reveals the Markdown on the line you're editing. Move away and the formatting returns.</p>
+</section>
+<section class="features wrap">
+<div><small>01 / FILES</small><h3>Open the folder.</h3><p>Choose your vault and start writing. Your notes stay in their original folders as UTF-8 Markdown. No import or account required.</p></div>
+<div><small>02 / LINKS</small><h3>Follow a thought.</h3><p>Type <code>[[</code> to link a note. Jump through backlinks, see the whole graph or narrow it to the neighbors of one note.</p></div>
+<div><small>03 / RECOVERY</small><h3>Keep a way back.</h3><p>Hematite checks for outside changes before saving and keeps local recovery copies. A conflicting save stops for your review.</p></div>
+</section>
+<section class="keys">
+<div class="wrap keysinner">
+<div><p class="eyebrow"><i></i> THE EDITOR</p><h2>Stay on<br>the keyboard.</h2><p>Use <code>/</code> at the start of a line to insert a table, task, heading or code block.</p><a class="under" href="guide.html#shortcuts">See the shortcuts ↗</a></div>
+<div class="commands">
+<div>Quick open <kbd>⌘ O</kbd></div><div>Search your vault <kbd>⇧ ⌘ F</kbd></div><div>Open today’s note <kbd>⇧ ⌘ D</kbd></div><div>Format a table <kbd>⇧ ⌘ T</kbd></div><div>Explore the graph <kbd>⌘ G</kbd></div>
+</div>
+</div>
+</section>
+<section class="questions wrap" id="questions">
+<h2>Good to know.</h2>
+<div>
+<details open><summary>Can I keep using Obsidian?</summary><p>Yes. Both apps work with the same files. Close the note in one editor before changing it in the other, and rescan with ⌘R after changes. Try a copy of your vault first. Hematite is an independent preview.</p></details>
+<details><summary>What carries over?</summary><p>Markdown files, folders, wiki links, local images, tasks and common daily note settings. Hematite leaves your .obsidian folder alone. Community plugins, Canvas, Bases, sync, automatic link rewriting and full rendering parity are outside this release.</p></details>
+<details><summary>Where do my notes go?</summary><p>They stay on your Mac. The editor has no network service, remote image loading, account or telemetry. Recovery files are plain text in your user Library. Your existing folder sync settings still apply.</p></details>
+<details><summary>What makes it native?</summary><p>The parser, search ranking, link resolver, editing rules and graph layout are written in Blood. Swift connects them to AppKit and TextKit. The app runs without a browser or separate runtime install.</p></details>
+<details><summary>How do I install the preview?</summary><p>The download is for Apple silicon and has an ad-hoc signature. It hasn't been notarized by Apple. macOS may block it. See the <a href="guide.html#install">installation guide</a> for verification and local build instructions.</p></details>
+<details><summary>Can I contribute?</summary><p>Yes. Hematite is MIT licensed. <a href="https://github.com/lqor/Hematite">Read the code</a>, try the benchmark harness or file an issue with a small synthetic example.</p></details>
+</div>
+</section>
+</main>
+<footer class="wrap"><a class="brand" href="./"><img src="assets/hematite.svg" width="35" height="35" alt="">Hematite</a><span>Independent project. Unaffiliated with Obsidian.</span><a href="guide.html#privacy">Privacy</a><a href="https://github.com/lqor/Hematite/releases/tag/v0.1.0">Releases ↗</a></footer>
+</body></html>

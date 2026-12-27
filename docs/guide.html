@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hematite — Mac user guide</title>
+<link rel="icon" href="assets/hematite.svg"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap"><a class="brand" href="./"><img src="assets/hematite.svg" width="43" height="43" alt="">Hematite</a><nav><a href="./">Home</a><a class="git" href="https://github.com/lqor/Hematite">GitHub ↗</a></nav></header>
+<main class="guide wrap">
+<p class="eyebrow"><i></i> VERSION 0.1.0 / MACOS</p>
+<h1>Field guide.</h1>
+<p>A quick start for working with a folder of Markdown files.</p>
+<h2 id="install">Install the preview</h2>
+<p>You'll need a Mac with Apple silicon running macOS 15 or later. This early build is ad-hoc signed. Apple hasn't notarized it and macOS may prevent it from launching. For a build you can inspect, follow the <a href="https://github.com/lqor/Hematite#build-from-source">source instructions</a>.</p>
+<ol>
+<li>Download the ZIP and SHA256SUMS from the <a href="https://github.com/lqor/Hematite/releases/tag/v0.1.0">release page</a>. Keep the ZIP intact for verification.</li>
+<li>In the download directory, run <code>shasum -a 256 -c SHA256SUMS</code>. Proceed only if the archive matches. A checksum verifies the download against the published file, it does not certify the developer.</li>
+<li>Extract the archive, move Hematite to Applications and open it. If macOS blocks launch, you can build locally. Keep system protections enabled.</li>
+</ol>
+<h2>Open a vault</h2>
+<p>Start with a backed-up copy. Choose <b>Open Obsidian vault</b> to use a locally registered vault or choose any folder. Hematite indexes visible Markdown files in memory. Selecting an existing folder doesn't import, rename or rewrite your files.</p>
+<p>The editor reopens the last folder. When daily startup is configured, an existing note for today has priority. Missing daily notes are created only after confirmation. A missing template produces a warning.</p>
+<h2>Write and navigate</h2>
+<p>Click a line to reveal its Markdown in Live Preview. Type <code>[[</code> and choose a note with the arrow keys and Return. Command-click a link to follow it. Click a task marker to toggle its status. Use <code>/</code> on a new line to choose a block. Paste an image from the clipboard to create a PNG next to the note.</p>
+<p>Use the sidebar buttons for files, recent notes, incoming and outgoing links, headings, and tags. Search matches exact text ignoring case. Quick Open also accepts letters from a title in order. Click a graph node to open it. Scroll to zoom and drag to pan.</p>
+<h2 id="shortcuts">Keyboard shortcuts</h2>
+<div class="commands">
+<div>New note or folder/note <kbd>⌘ N</kbd></div><div>Choose vault <kbd>⇧ ⌘ O</kbd></div>
+<div>Quick Open <kbd>⌘ O</kbd></div><div>Daily note <kbd>⇧ ⌘ D</kbd></div>
+<div>Find in note <kbd>⌘ F</kbd></div><div>Search vault <kbd>⇧ ⌘ F</kbd></div>
+<div>Live Preview / Source <kbd>⌘ 1 / ⌘ 2</kbd></div><div>Graph / Local graph <kbd>⌘ G / ⇧ ⌘ G</kbd></div>
+<div>Bold / Italic / Inline code <kbd>⌘ B / I / E</kbd></div><div>Format pipe table <kbd>⇧ ⌘ T</kbd></div>
+<div>Save / Save a copy <kbd>⌘ S / ⇧ ⌘ S</kbd></div><div>Rescan after external changes <kbd>⌘ R</kbd></div>
+<div>Toggle sidebar <kbd>⌘ 0</kbd></div><div>Close current tab <kbd>⌘ W</kbd></div>
+</div>
+<h2>Save and recover</h2>
+<p>Edits autosave after a short pause. Check the bottom status line. If a file changed on disk, use <b>Save a Copy</b> with a new name to preserve your version, then compare the files. <b>File → Reload from Disk</b> loads the other version. Use <b>File → Show Recovery Copies</b> to inspect older snapshots.</p>
+<p>Keep a separate backup. Avoid simultaneous editing or renaming from other apps. External writers that ignore file coordination can race a save. The index refreshes on ⌘R. Undo history is limited to the currently open editing session.</p>
+<h2>Compatibility</h2>
+<p>This version supports UTF-8 Markdown up to 16 MiB per indexed note. Mixed line endings open read-only. Source markup remains visible for unsupported syntax. Tables are monospaced pipe text with manual alignment. Simple syntax coloring is shared across languages. Missing images retain their source links. Hidden files, symlinks, Obsidian plugins, sync, Canvas, Bases and automatic link updates on rename are outside this preview.</p>
+<h2 id="privacy">Privacy</h2>
+<p>Hematite has no analytics, sign-in or built-in cloud service. The app reads local Obsidian settings for vault discovery, line numbers and daily notes. It remembers the last folder and note in macOS preferences. External links open in your default application on request. The editor doesn't fetch remote images.</p>
+<p>Recovery snapshots and pending drafts are unencrypted Markdown under <code>~/Library/Application Support/Hematite/Recovery</code>. Up to 20 previous saves per note are retained. They can remain after you delete or move a note. Review backups before removing recovery files. Existing device backups and folder sync services operate independently.</p>
+<p>This website uses no analytics or third-party scripts. GitHub hosts the pages and release downloads. Issues are public, so use made-up notes when reporting a problem.</p>
+</main><footer class="wrap"><a href="./">← Hematite</a><a href="https://github.com/lqor/Hematite/issues">Report an issue ↗</a></footer>
+</body></html>

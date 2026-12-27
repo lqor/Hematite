@@ -1,0 +1,89 @@
+namespace hematite
+
+test "mixed markdown, nested destinations, Unicode and code isolation" {
+    let source = "# Hello\n**bold** and `[[ignore]]`\n![[a.png|220]]\n[x](y(z))\n```js\n[[ignore]]\n```\n- [x] ok\n"
+    let s = Vec.new<u16>()
+    for c in source.chars() { s.push(c.to_u16()) }
+    let out = Vec.new<u32>()
+    for _ in 0..200 { out.push(0) }
+    let used = parse(s,mut out)
+    assert used == 51
+    assert out[0] == 1 && out[5] == 8 && out[10] == 7
+    assert out[15] == 13 && out[19]-out[18] == 5
+    assert out[20] == 14 && out[24]-out[23] == 4
+    assert out[45] == 4
+}
+test "link precedence, duplicate leaf names and unknowns" {
+    let paths = b"dir/a\x00else/a\x00b\x00"
+    assert resolve(paths,b"a",b"other/a",true) == 1
+    assert resolve(paths,b"a",b"dir/a",false) == 2
+    assert resolve(paths,b"b",b"dir/b",true) == 4
+    assert resolve(paths,b"missing",b"dir/missing",true) == 0
+}
+test "rank exact title above body and constrain fuzzy matches" {
+    assert rank(b"one",b"",b"one",false) > rank(b"other",b"one",b"one",false)
+    assert rank(b"folder/abc",b"",b"ac",true) > 0
+    assert rank(b"folder/abc",b"",b"ac",false) == 0
+}
+test "save never overwrites an external change" {
+    assert save_decision(b"one",b"one",b"two") == 2
+    assert save_decision(b"one",b"three",b"two") == 3
+    assert save_decision(b"one",b"two",b"two") == 1
+}
+test "ordered list overflow and empty task exit" {
+    let out = Vec.new<u16>()
+    for _ in 0..32 { out.push(0) }
+    let s: Vec<u16> = [57,46,32,97]
+    assert continuation(s,mut out) == 5
+    assert out[0] == 49 && out[1] == 48 && out[2] == 46
+    let empty: Vec<u16> = [45,32,91,32,93,32]
+    assert continuation(empty,mut out) == 1
+}
+test "graph validates edge bounds" {
+    let xy: Vec<f64> = [0.0,0.0,0.0,0.0]
+    let good: Vec<u32> = [0,1]
+    let bad: Vec<u32> = [0,2]
+    assert layout(bad,mut xy) == 0
+    assert layout(good,mut xy) == 1
+    assert xy[0] != xy[2]
+}
+test "formatting tables preserves escaped pipes and alignment" {
+    let s = Vec.new<u16>()
+    for c in "|A|B|\n|--|--:|\n|a\\|b|123|\n".chars() { s.push(c.to_u16()) }
+    let out = Vec.new<u16>()
+    for _ in 0..256 { out.push(0) }
+    let n = table(s,mut out)
+    let expected = "| A    | B   |\n| ---- | --: |\n| a\\|b | 123 |\n"
+    assert n == expected.len()
+    for i in 0..n { assert out[i] == expected.byte(i).to_u16() }
+}
+test "complete links and stop at alias" {
+    let s: Vec<u16> = [91,91,97]
+    assert completion(s) == 2
+    s.push(124)
+    assert completion(s) == 0
+}
+test "repaint only the affected line unless a fence changes" {
+    let old: Vec<u16> = [97,10,98,10,99]
+    let next: Vec<u16> = [97,10,98,98,10,99]
+    let fence: Vec<u16> = [97,10,96,96,96,10,99]
+    let out: Vec<u64> = [0,0]
+    assert damage(old,next,3,4,mut out) == 1
+    assert out[0] == 2 && out[1] == 5
+    assert damage(old,fence,3,4,mut out) == 1
+    assert out[0] == 0 && out[1] == fence.len()
+}
+
+test "document codec preserves BOM CRLF and rejects ambiguous saves" {
+    let raw = b"\xef\xbb\xbfA\r\nB"
+    let text: Vec<u8> = [0,0,0,0,0,0,0]
+    let copy: Vec<u8> = [0,0,0,0,0,0,0]
+    let status = decode(raw,mut text)
+    assert status >> 32 == 5
+    assert text[1] == 10 && text[2] == 66
+    assert encode(text[0..3],5,mut copy) == 8
+    assert same(copy,raw)
+    assert decode(b"a\n\r\n",mut text) >> 32 == 6
+    assert encode(text,6,mut copy) == 0
+    assert decode(b"a\x00b",mut text) == 0
+}

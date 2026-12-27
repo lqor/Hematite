@@ -1,0 +1,101 @@
+namespace hematite
+
+/// Common keywords for the JavaScript, Apex, Java, Python, Blood and SQL
+/// examples found in technical notes. Match without allocating strings.
+fn word_is(s: [u16], a: u64, word: [u8]) -> bool {
+    for i in 0..word.len() {
+        if s[a+i] != word[i].to_u16() { return false }
+    }
+    true
+}
+
+fn keyword(s: [u16], a: u64, b: u64) -> bool {
+    match b-a {
+        2 => word_is(s,a,b"if") ||
+            word_is(s,a,b"do") ||
+            word_is(s,a,b"in") ||
+            word_is(s,a,b"of") ||
+            word_is(s,a,b"fn") ||
+            word_is(s,a,b"BY") ||
+            word_is(s,a,b"OR") ||
+            word_is(s,a,b"AS"),
+        3 => word_is(s,a,b"let") ||
+            word_is(s,a,b"var") ||
+            word_is(s,a,b"new") ||
+            word_is(s,a,b"for") ||
+            word_is(s,a,b"try") ||
+            word_is(s,a,b"def") ||
+            word_is(s,a,b"pub") ||
+            word_is(s,a,b"mut") ||
+            word_is(s,a,b"AND"),
+        4 => word_is(s,a,b"else") ||
+            word_is(s,a,b"case") ||
+            word_is(s,a,b"from") ||
+            word_is(s,a,b"void") ||
+            word_is(s,a,b"true") ||
+            word_is(s,a,b"null") ||
+            word_is(s,a,b"this") ||
+            word_is(s,a,b"self") ||
+            word_is(s,a,b"type") ||
+            word_is(s,a,b"enum") ||
+            word_is(s,a,b"FROM"),
+        5 => word_is(s,a,b"const") ||
+            word_is(s,a,b"final") ||
+            word_is(s,a,b"class") ||
+            word_is(s,a,b"while") ||
+            word_is(s,a,b"break") ||
+            word_is(s,a,b"catch") ||
+            word_is(s,a,b"throw") ||
+            word_is(s,a,b"async") ||
+            word_is(s,a,b"await") ||
+            word_is(s,a,b"false") ||
+            word_is(s,a,b"match") ||
+            word_is(s,a,b"WHERE") ||
+            word_is(s,a,b"LIMIT") ||
+            word_is(s,a,b"ORDER"),
+        6 => word_is(s,a,b"public") ||
+            word_is(s,a,b"global") ||
+            word_is(s,a,b"static") ||
+            word_is(s,a,b"return") ||
+            word_is(s,a,b"switch") ||
+            word_is(s,a,b"import") ||
+            word_is(s,a,b"export") ||
+            word_is(s,a,b"struct") ||
+            word_is(s,a,b"String") ||
+            word_is(s,a,b"SELECT"),
+        7 => word_is(s,a,b"private") ||
+            word_is(s,a,b"extends") ||
+            word_is(s,a,b"default") ||
+            word_is(s,a,b"boolean") ||
+            word_is(s,a,b"Boolean") ||
+            word_is(s,a,b"Integer"),
+        8 => word_is(s,a,b"continue") ||
+            word_is(s,a,b"function"),
+        _ => false
+    }
+}
+
+fn code_tokens(s: [u16], a: u64, b: u64, mut t: Tokens, mut out: [u32]) {
+    let i = a
+    while i < b {
+        let c = s[i]
+        if (c == 47 && i+1 < b && s[i+1] == 47) || (c == 35 && i == a) {
+            emit(mut t,mut out,21,i,b,i,b)
+            break
+        } else if c == 34 || c == 39 || c == 96 {
+            let j = i+1
+            while j < b {
+                if s[j] == c { j += 1; break }
+                if s[j] == 92 && j+1 < b { j += 1 }
+                j += 1
+            }
+            emit(mut t,mut out,20,i,j,i,j)
+            i = j
+        } else if letter(c) {
+            let j = i+1
+            while j < b && (letter(s[j]) || digit(s[j])) { j += 1 }
+            if keyword(s,i,j) { emit(mut t,mut out,19,i,j,i,j) }
+            i = j
+        } else { i += 1 }
+    }
+}

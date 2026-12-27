@@ -1,0 +1,117 @@
+namespace hematite
+
+/// Inputs normalized to NFC and folded by the host. Higher scores win.
+/// One query can be reused across the entire in-memory index.
+@export("hem_rank")
+pub fn rank(path: [u8], body: [u8], query: [u8], titles_only: bool) -> u64 {
+    if query.len() == 0 { return 1 }
+    let base = 0u64
+    for i in 0..path.len() { if path[i] == 47 { base = i+1 } }
+    let hit = std.bytes.find(path,base,path.len(),query)
+    if hit == base && hit < path.len() {
+        if query.len() == path.len()-base { return 10000 }
+        return 8000
+    }
+    if hit < path.len() { return 7000-std.num.min(hit-base,999u64) }
+    if std.bytes.find(path,0,path.len(),query) < path.len() { return 5000 }
+    if !titles_only {
+        if std.bytes.find(body,0,body.len(),query) < body.len() { return 3000 }
+        return 0
+    }
+    // Subsequence match for the quick switcher only.
+    let j = 0u64
+    let first = base
+    for i in base..path.len() {
+        if path[i] == query[j] {
+            if j == 0 { first = i }
+            j += 1
+            if j == query.len() { return 2000-std.num.min(i-first,999u64) }
+        }
+    }
+    0
+}
+
+fn same(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() { if a[i] != b[i] { return false } }
+    true
+}
+/// Resolve against a packed, NUL-separated manifest. Only return a unique
+/// best match. Zero = missing, 1 = ambiguous, n+2 = index n.
+@export("hem_resolve")
+pub fn resolve(paths: [u8], target: [u8], relative: [u8], wiki: bool) -> u64 {
+    if target.len() == 0 { return 0 }
+    let best = 0u64
+    let answer = 0u64
+    let a = 0u64
+    let id = 2u64
+    while a < paths.len() {
+        let b = std.bytes.find_byte(paths,a,paths.len(),0)
+        let score = 0u64
+        if same(paths[a..b],relative) { score = if wiki { 2 } else { 3 } }
+        if same(paths[a..b],target) {
+            score = std.num.max(score,if wiki { 3u64 } else { 2u64 })
+        }
+        if score == 0 && b-a > target.len() && paths[b-target.len()-1] == 47 &&
+            same(paths[b-target.len()..b],target) { score = 1 }
+        if score > best {
+            best = score
+            answer = id
+        } else if score > 0 && score == best { answer = 1 }
+        a = b+1
+        id += 1
+    }
+    answer
+}
+
+/// Local, deterministic force layout. Coordinates and forces are separate
+/// so results don't depend on the order in which the vertices are updated.
+@export("hem_layout")
+pub fn layout(edges: [u32], mut xy: [f64]) -> u64 {
+    let n = xy.len()/2
+    if n == 0 || xy.len()%2 != 0 || edges.len()%2 != 0 { return 0 }
+    for i in 0..edges.len() { if edges[i].to_u64() >= n { return 0 } }
+    let force = Vec.with_capacity<f64>(xy.len())
+    for i in 0..n {
+        let angle = i.to_f64()*2.39996323
+        let r = std.f64.sqrt(i.to_f64()+1.0)*40.0
+        xy[2*i] = std.f64.cos(angle)*r
+        xy[2*i+1] = std.f64.sin(angle)*r
+        force.push(0.0)
+        force.push(0.0)
+    }
+    // Keep large vaults bounded. Use a sparse sample for distant repulsion.
+    let step = 1+n/400
+    for round in 0u64..96u64 {
+        for i in 0..xy.len() { force[i] = -xy[i]*0.025 }
+        for i in 0..n {
+            let a = i*2
+            let j = i+1+round%step
+            while j < n {
+                let b = j*2
+                let dx = xy[a]-xy[b]
+                let dy = xy[a+1]-xy[b+1]
+                let f = 440.0*step.to_f64()/(dx*dx+dy*dy+0.5)
+                force[a] += dx*f
+                force[b] -= dx*f
+                force[a+1] += dy*f
+                force[b+1] -= dy*f
+                j += step
+            }
+        }
+        for i in 0..(edges.len()/2) {
+            let a = edges[2*i].to_u64()*2
+            let b = edges[2*i+1].to_u64()*2
+            let dx = xy[a]-xy[b]
+            let dy = xy[a+1]-xy[b+1]
+            let f = 0.32*(1.0-60.0/std.f64.sqrt(1.0+dx*dx+dy*dy))
+            force[a] -= dx*f
+            force[b] += dx*f
+            force[a+1] -= dy*f
+            force[b+1] += dy*f
+        }
+        let limit = (97-round).to_f64()*0.32
+        for i in 0..xy.len() { xy[i] += std.num.clamp(force[i],-limit,limit) }
+    }
+    1
+}

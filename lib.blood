@@ -1,0 +1,193 @@
+namespace hematite
+
+/// All editor offsets are UTF-16 code units, the same coordinate system as
+/// Cocoa's text storage. Delimiters are ASCII. No offset splits a scalar.
+/// Each token is [kind, start, end, contentStart, contentEnd], half open.
+/// The result includes a one-word success sentinel so traps can't look empty.
+@derive(Copy)
+struct Tokens { used: u64 = 0 }
+
+fn emit(mut t: Tokens, mut out: [u32], kind: u32, a: u64, b: u64, x: u64, y: u64) {
+    if b <= a { return }
+    let i = t.used
+    if i+5 <= out.len() {
+        out[i] = kind
+        out[i+1] = a.to_u32()
+        out[i+2] = b.to_u32()
+        out[i+3] = x.to_u32()
+        out[i+4] = y.to_u32()
+    }
+    t.used += 5
+}
+
+fn blank(c: u16) -> bool { c == 32 || c == 9 }
+fn digit(c: u16) -> bool { c >= 48 && c <= 57 }
+fn letter(c: u16) -> bool {
+    (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || c >= 128
+}
+fn spaces(s: [u16], a: u64, b: u64) -> u64 {
+    let i = a
+    while i < b && blank(s[i]) { i += 1 }
+    i
+}
+fn run_end(s: [u16], a: u64, b: u64) -> u64 {
+    let i = a
+    while i < b && s[i] == s[a] { i += 1 }
+    i
+}
+fn seek(s: [u16], a: u64, b: u64, c: u16) -> u64 {
+    let i = a
+    while i < b && s[i] != c { i += 1 }
+    i
+}
+
+/// Return the position after a bullet or numbered marker and its whitespace.
+fn marker(s: [u16], a: u64, b: u64) -> u64 {
+    if a >= b { return a }
+    let i = a
+    if digit(s[i]) {
+        while i < b && digit(s[i]) && i-a < 9 { i += 1 }
+        if i >= b || (s[i] != 46 && s[i] != 41) { return a }
+    } else if s[i] != 45 && s[i] != 42 && s[i] != 43 { return a }
+    if i+1 >= b || !blank(s[i+1]) { return a }
+    spaces(s,i+1,b)
+}
+fn task(s: [u16], a: u64, b: u64) -> bool {
+    a+3 <= b && s[a] == 91 && s[a+2] == 93 &&
+        (s[a+1] == 32 || s[a+1] == 120 || s[a+1] == 88)
+}
+
+/// Wiki links, aliases and sized embeds. Markdown destinations may contain
+/// balanced parentheses. A malformed opener stays ordinary editable text.
+fn link(s: [u16], start: u64, b: u64, mut t: Tokens, mut out: [u32]) -> u64 {
+    let i = start
+    let image = s[i] == 33
+    if image { i += 1 }
+    if i+1 >= b || s[i] != 91 { return start }
+    let wiki = s[i+1] == 91
+    let x = if wiki { i+2 } else { i+1 }
+    let j = seek(s,x,b,93)
+    if j+1 >= b { return start }
+    if wiki {
+        if s[j+1] != 93 { return start }
+        let y = seek(s,x,j,124)
+        if y == x { return start }
+        emit(mut t,mut out,if image { 13 } else { 12 },start,j+2,x,y)
+        return j+2
+    }
+    if s[j+1] != 40 { return start }
+    let k = j+2
+    let depth = 1u64
+    while k < b {
+        if s[k] == 92 && k+1 < b { k += 2; continue }
+        if s[k] == 40 { depth += 1 }
+        if s[k] == 41 { depth -= 1 }
+        if depth == 0 {
+            emit(mut t,mut out,if image { 15 } else { 14 },start,k+1,j+2,k)
+            return k+1
+        }
+        k += 1
+    }
+    start
+}
+fn inline_tokens(s: [u16], a: u64, b: u64, mut t: Tokens, mut out: [u32]) {
+    let i = a
+    let last_bracket = b
+    while last_bracket > a && s[last_bracket-1] != 93 { last_bracket -= 1 }
+    while i < b {
+        let c = s[i]
+        if c == 92 { i += 2; continue }
+        if (c == 91 || c == 33) && i < last_bracket {
+            let end = link(s,i,b,mut t,mut out)
+            if end > i { i = end; continue }
+        }
+        if c == 35 && (i == a || blank(s[i-1])) {
+            let j = i+1
+            while j < b && (letter(s[j]) || digit(s[j]) || s[j] == 45 || s[j] == 47) { j += 1 }
+            if j > i+1 { emit(mut t,mut out,16,i,j,i+1,j); i = j; continue }
+        }
+        if c == 96 || c == 42 || c == 95 || c == 61 || c == 126 {
+            let x = run_end(s,i,b)
+            let width = x-i
+            if x == b || (c != 96 && blank(s[x])) ||
+                (width == 1 && (c == 61 || c == 126)) ||
+                (c == 95 && i > a && letter(s[i-1])) { i = x; continue }
+            let j = x
+            while j < b {
+                j = seek(s,j,b,c)
+                if j == b { break }
+                let end = run_end(s,j,b)
+                if end-j == width && (c == 96 || !blank(s[j-1])) {
+                    let kind = if c == 96 { 7u32 } else if c == 61 { 10u32 }
+                        else if c == 126 { 11u32 } else if width == 1 { 9u32 } else { 8u32 }
+                    emit(mut t,mut out,kind,i,end,x,j)
+                    if c == 96 { i = end }
+                    break
+                }
+                j = end
+            }
+            if i < x { i = x }
+            continue
+        }
+        i += 1
+    }
+}
+
+@export("hem_parse")
+pub fn parse(s: [u16], mut out: [u32]) -> u64 {
+    let t = Tokens {}
+    let a = 0u64
+    let fence = 0u16
+    let width = 0u64
+    let yaml = false
+    while a < s.len() {
+        let b = seek(s,a,s.len(),10)
+        let i = spaces(s,a,b)
+        if i < b {
+            let c = s[i]
+            let j = run_end(s,i,b)
+            if (a == 0 || yaml) && c == 45 && j-i == 3 && j == b {
+                yaml = !yaml
+                emit(mut t,mut out,18,a,b,a,b)
+            } else if yaml {
+                emit(mut t,mut out,18,a,b,a,b)
+            } else if fence != 0 {
+                if c == fence && j-i >= width && spaces(s,j,b) == b {
+                    fence = 0
+                    emit(mut t,mut out,6,a,b,j,b)
+                } else {
+                    emit(mut t,mut out,5,a,b,a,b)
+                    code_tokens(s,i,b,mut t,mut out)
+                }
+            } else if (c == 96 || c == 126) && j-i >= 3 {
+                fence = c
+                width = j-i
+                emit(mut t,mut out,6,a,b,j,b)
+            } else {
+                let x = i
+                if c == 35 && j-i <= 6 && j < b && blank(s[j]) {
+                    x = spaces(s,j,b)
+                    emit(mut t,mut out,1,i,b,x,b)
+                } else if c == 62 {
+                    x = spaces(s,j,b)
+                    emit(mut t,mut out,2,i,b,x,b)
+                } else if c == 124 {
+                    emit(mut t,mut out,17,i,b,i,b)
+                } else {
+                    let y = marker(s,i,b)
+                    if y > i {
+                        emit(mut t,mut out,3,i,y,i,y)
+                        x = y
+                        if task(s,y,b) {
+                            emit(mut t,mut out,4,y,y+3,y+1,y+2)
+                            x = y+3
+                        }
+                    }
+                }
+                inline_tokens(s,x,b,mut t,mut out)
+            }
+        }
+        a = b+1
+    }
+    t.used+1
+}
